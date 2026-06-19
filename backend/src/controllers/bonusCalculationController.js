@@ -48,7 +48,7 @@ const getBonusCalculation = async (req, res) => {
        LEFT JOIN products p ON lsi.product_id = p.id
        LEFT JOIN categories c ON p.category_id = c.id
        LEFT JOIN bonus_rules br ON c.id = br.category_id AND br.is_active = 1
-       LEFT JOIN returns r ON r.product_id = p.id AND r.host_id = u.id
+       LEFT JOIN returns r ON r.product_id = p.id
        WHERE u.role = 'HOST'
        GROUP BY u.id, u.name, p.id, p.name, p.sku, c.id, c.name, br.bonus_amount, br.description
        HAVING units_sold_completed > 0
