@@ -51,6 +51,14 @@ export const bonusAPI = {
   getAll: (params) => api.get('/bonus-host', { params }),
 };
 
+export const leaderBonusAPI = {
+  getCalculation: (params) => api.get('/leader/bonus/calculation', { params }),
+  getRules: () => api.get('/leader/bonus/rules'),
+  createRule: (data) => api.post('/leader/bonus/rules', data),
+  updateRule: (id, data) => api.put(`/leader/bonus/rules/${id}`, data),
+  deleteRule: (id) => api.delete(`/leader/bonus/rules/${id}`),
+};
+
 export const customerAPI = {
   getAll: (params) => api.get('/customers', { params }),
 };

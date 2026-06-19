@@ -16,6 +16,7 @@ const stockMovementRoutes = require('./routes/stockMovementRoutes');
 const activityLogRoutes = require('./routes/activityLogRoutes');
 const masterRoutes = require('./routes/masterRoutes');
 const leaderDashboardRoutes = require('./routes/leaderDashboardRoutes');
+const bonusCalculationRoutes = require('./routes/bonusCalculationRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -52,6 +53,7 @@ app.use('/api/stock-movements', stockMovementRoutes);
 app.use('/api/activity-logs', activityLogRoutes);
 app.use('/api/master', masterRoutes);
 app.use('/api/leader', leaderDashboardRoutes);
+app.use('/api/leader/bonus', bonusCalculationRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Route not found' });
