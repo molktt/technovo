@@ -6,6 +6,9 @@ import Login from '../pages/Login';
 
 import LeaderDashboard from '../pages/leader/LeaderDashboard';
 import LiveSchedulesPage from '../pages/leader/LiveSchedulesPage';
+import LiveReport from '../pages/leader/reports/LiveReport';
+import MarketplaceReport from '../pages/leader/reports/MarketplaceReport';
+import ReturnReport from '../pages/leader/reports/ReturnReport';
 import UsersPage from '../pages/leader/UsersPage';
 import ActivityLogsPage from '../pages/leader/ActivityLogsPage';
 
@@ -30,17 +33,17 @@ const AppRoutes = () => (
     <Route element={<ProtectedRoute roles={['LEADER']}><LeaderLayout /></ProtectedRoute>}>
       <Route path="/leader/dashboard" element={<LeaderDashboard />} />
       <Route path="/leader/live-schedules" element={<LiveSchedulesPage />} />
-      <Route path="/leader/live-sales" element={<LiveSalesPage title="Laporan Live" />} />
-      <Route path="/leader/marketplace" element={<MarketplacePage title="Laporan Marketplace" />} />
-      <Route path="/leader/returns" element={<ReturnsPage title="Laporan Retur" />} />
+      <Route path="/leader/live-sales" element={<LiveReport />} />
+      <Route path="/leader/marketplace" element={<MarketplaceReport />} />
+      <Route path="/leader/returns" element={<ReturnReport />} />
       <Route path="/leader/bonus" element={<BonusPage title="Perhitungan Bonus Host" />} />
       <Route path="/leader/products" element={<ProductsPage canDelete />} />
       <Route path="/leader/stock" element={<StockMovementsPage />} />
       <Route path="/leader/users" element={<UsersPage />} />
       <Route path="/leader/activity-logs" element={<ActivityLogsPage />} />
-      <Route path="/leader/laporan-live" element={<LiveSalesPage title="Laporan Live" />} />
-      <Route path="/leader/laporan-marketplace" element={<MarketplacePage title="Laporan Marketplace" />} />
-      <Route path="/leader/laporan-retur" element={<ReturnsPage title="Laporan Retur" />} />
+      <Route path="/leader/laporan-live" element={<LiveReport />} />
+      <Route path="/leader/laporan-marketplace" element={<MarketplaceReport />} />
+      <Route path="/leader/laporan-retur" element={<ReturnReport />} />
       <Route path="/leader/perhitungan-bonus" element={<BonusPage title="Perhitungan Bonus Host" />} />
       <Route path="/leader/master-data/produk" element={<ProductsPage canDelete />} />
       <Route path="/leader/master-data/kategori" element={<ProductsPage title="Kategori Produk" />} />
