@@ -18,6 +18,7 @@ DROP TABLE IF EXISTS live_schedules;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS customers;
 DROP TABLE IF EXISTS bonus_rules;
+DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS platforms;
 DROP TABLE IF EXISTS users;
@@ -51,9 +52,26 @@ CREATE TABLE bonus_rules (
   id INT AUTO_INCREMENT PRIMARY KEY,
   category_id INT NOT NULL,
   bonus_amount DECIMAL(12,2) NOT NULL,
+  description VARCHAR(255),
+  is_active TINYINT(1) DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE,
-  INDEX idx_bonus_category (category_id)
+  INDEX idx_bonus_category (category_id),
+  INDEX idx_bonus_active (is_active)
+) ENGINE=InnoDB;
+
+CREATE TABLE notifications (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT,
+  type ENUM('return','low_stock','live_completed','new_order','bonus_paid') NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  message TEXT NOT NULL,
+  is_read TINYINT(1) DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_notifications_user (user_id),
+  INDEX idx_notifications_created (created_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE customers (
@@ -224,7 +242,9 @@ INSERT INTO categories (name) VALUES
 ('Chromebook');
 
 -- SEED: Bonus Rules
-INSERT INTO bonus_rules (category_id, bonus_amount) VALUES (1, 10000), (2, 3000);
+INSERT INTO bonus_rules (category_id, bonus_amount, description, is_active) VALUES
+  (1, 10000, 'Bonus per unit Laptop', 1),
+  (2, 3000, 'Bonus per unit Chromebook', 1);
 
 -- SEED: Products (20)
 INSERT INTO products (name, sku, brand, category_id, price, stock) VALUES
