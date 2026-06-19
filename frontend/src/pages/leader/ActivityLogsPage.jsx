@@ -15,7 +15,7 @@ const ActivityLogsPage = () => {
       title="Activity Logs"
       columns={columns}
       fetchData={activityAPI.getAll}
-      filterOptions={[{ key: 'module', label: 'Module', options: [{ value: 'Auth', label: 'Auth' }, { value: 'Products', label: 'Products' }, { value: 'Users', label: 'Users' }, { value: 'Marketplace', label: 'Marketplace' }] }]}
+      filterOptions={[{ key: 'module', label: 'Module', options: [{ value: 'Products', label: 'Products' }, { value: 'Users', label: 'Users' }, { value: 'Marketplace', label: 'Marketplace' }, { value: 'Live Schedules', label: 'Live Schedules' }, { value: 'Live Sales', label: 'Live Sales' }, { value: 'Returns', label: 'Returns' }] }]}
       exportFilename="activity-logs.csv"
     />
   );

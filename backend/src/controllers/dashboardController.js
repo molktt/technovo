@@ -124,6 +124,9 @@ const getDashboardAdmin = async (req, res) => {
     const [marketplaceSalesData] = await conn.query(
       "SELECT COALESCE(SUM(total_amount), 0) as total FROM marketplace_orders WHERE status='delivered'"
     );
+    const [ordersData] = await conn.query(
+      'SELECT COUNT(*) as total FROM marketplace_orders'
+    );
     const [productsCount] = await conn.query(
       'SELECT COUNT(*) as total FROM products'
     );
@@ -187,11 +190,11 @@ const getDashboardAdmin = async (req, res) => {
       success: true,
       data: {
         summary: {
-          totalLiveSales: 0,
           totalMarketplaceSales: marketplaceSalesData[0]?.total || 0,
-          totalOrders: productsCount[0]?.total || 0,
-          totalBonusHost: returnsCount[0]?.total || 0,
-          totalProductsSold: customersCount[0]?.total || 0
+          totalOrders: ordersData[0]?.total || 0,
+          totalProducts: productsCount[0]?.total || 0,
+          totalReturns: returnsCount[0]?.total || 0,
+          totalCustomers: customersCount[0]?.total || 0,
         },
         charts: {
           salesTrend: salesTrend || [],

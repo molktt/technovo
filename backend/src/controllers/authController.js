@@ -2,6 +2,7 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
+const logActivity = require('../utils/activityLogger');
 
 const login = async (req, res) => {
   let conn;
@@ -9,16 +10,18 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    console.log('================================');
-    console.log('LOGIN ATTEMPT');
-    console.log('Email:', email);
-    console.log('Password:', password);
-    console.log('================================');
-
     if (!email || !password) {
       return res.status(400).json({
         success: false,
         message: 'Email and password required'
+      });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      console.error('JWT_SECRET is not defined');
+      return res.status(500).json({
+        success: false,
+        message: 'Server configuration error'
       });
     }
 
@@ -29,8 +32,6 @@ const login = async (req, res) => {
       [email]
     );
 
-    console.log('Users Found:', users.length);
-
     if (users.length === 0) {
       return res.status(401).json({
         success: false,
@@ -39,11 +40,6 @@ const login = async (req, res) => {
     }
 
     const user = users[0];
-
-    console.log('DB Email:', user.email);
-    console.log('Role:', user.role);
-    console.log('Is Active:', user.is_active);
-    console.log('Password Hash:', user.password);
 
     // Optional: cek user aktif
     if (user.is_active === 0) {
@@ -57,8 +53,6 @@ const login = async (req, res) => {
       password,
       user.password
     );
-
-    console.log('Password Valid:', isPasswordValid);
 
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -80,7 +74,8 @@ const login = async (req, res) => {
       }
     );
 
-    console.log('LOGIN SUCCESS');
+    // Log the login activity
+    await logActivity(user.id, 'LOGIN', 'Auth', `User ${user.email} logged in`);
 
     return res.status(200).json({
       success: true,

@@ -46,8 +46,8 @@ const getHostBonus = async (req, res) => {
 
     const bonusData = rows.map((row) => ({
       ...row,
-      laptop_bonus: Number(row.laptop_qty) * 10000,
-      chromebook_bonus: Number(row.chromebook_qty) * 3000,
+      laptop_bonus: Number(row.laptop_qty || 0) * 10000,
+      chromebook_bonus: Number(row.chromebook_qty || 0) * 3000,
       total_bonus: Number(row.total_bonus) || 0,
       laptop_qty: Number(row.laptop_qty) || 0,
       chromebook_qty: Number(row.chromebook_qty) || 0,
