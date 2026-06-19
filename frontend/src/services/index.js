@@ -5,7 +5,7 @@ export const authAPI = {
 };
 
 export const dashboardAPI = {
-  leader: () => api.get('/dashboard/leader'),
+  leader: () => api.get('/leader/dashboard'),
   admin: () => api.get('/dashboard/admin'),
   host: () => api.get('/dashboard/host'),
 };
