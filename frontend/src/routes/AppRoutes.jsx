@@ -8,6 +8,10 @@ import LeaderDashboard from '../pages/leader/LeaderDashboard';
 import LiveSchedulesPage from '../pages/leader/LiveSchedulesPage';
 import BonusReport from '../pages/leader/BonusReport';
 import BonusRulesPage from '../pages/leader/master-data/BonusRulesPage';
+import KategoriPage from '../pages/leader/master-data/KategoriPage';
+import PelangganPage from '../pages/leader/master-data/PelangganPage';
+import MarketplacePage from '../pages/leader/master-data/MarketplacePage';
+import StockPage from '../pages/leader/master-data/StockPage';
 import LiveReport from '../pages/leader/reports/LiveReport';
 import MarketplaceReport from '../pages/leader/reports/MarketplaceReport';
 import ReturnReport from '../pages/leader/reports/ReturnReport';
@@ -40,7 +44,7 @@ const AppRoutes = () => (
       <Route path="/leader/returns" element={<ReturnReport />} />
       <Route path="/leader/bonus" element={<BonusReport />} />
       <Route path="/leader/products" element={<ProductsPage canDelete />} />
-      <Route path="/leader/stock" element={<StockMovementsPage />} />
+      <Route path="/leader/stock" element={<StockPage />} />
       <Route path="/leader/users" element={<UsersPage />} />
       <Route path="/leader/activity-logs" element={<ActivityLogsPage />} />
       <Route path="/leader/laporan-live" element={<LiveReport />} />
@@ -48,11 +52,10 @@ const AppRoutes = () => (
       <Route path="/leader/laporan-retur" element={<ReturnReport />} />
       <Route path="/leader/perhitungan-bonus" element={<BonusReport />} />
       <Route path="/leader/master-data/produk" element={<ProductsPage canDelete />} />
-      <Route path="/leader/master-data/kategori" element={<ProductsPage title="Kategori Produk" />} />
-      <Route path="/leader/master-data/kondisi" element={<ProductsPage title="Kondisi Produk" />} />
-      <Route path="/leader/master-data/bonus-host" element={<BonusRulesPage />} />
-      <Route path="/leader/master-data/pelanggan" element={<ProductsPage title="Pelanggan" />} />
-      <Route path="/leader/master-data/marketplace" element={<ProductsPage title="Marketplace" />} />
+      <Route path="/leader/master-data/kategori" element={<KategoriPage />} />
+      <Route path="/leader/master-data/pelanggan" element={<PelangganPage />} />
+      <Route path="/leader/master-data/marketplace" element={<MarketplacePage />} />
+      <Route path="/leader/stok" element={<StockPage />} />
     </Route>
 
     <Route element={<ProtectedRoute roles={['ADMIN']}><MainLayout /></ProtectedRoute>}>
