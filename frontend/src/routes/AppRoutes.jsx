@@ -11,7 +11,7 @@ import BonusRulesPage from '../pages/leader/master-data/BonusRulesPage';
 import KategoriPage from '../pages/leader/master-data/KategoriPage';
 import KondisiPage from '../pages/leader/master-data/KondisiPage';
 import PelangganPage from '../pages/leader/master-data/PelangganPage';
-import MarketplacePage from '../pages/leader/master-data/MarketplacePage';
+import PlatformPage from '../pages/leader/master-data/MarketplacePage';
 import StockPage from '../pages/leader/master-data/StockPage';
 import LiveReport from '../pages/leader/reports/LiveReport';
 import MarketplaceReport from '../pages/leader/reports/MarketplaceReport';
@@ -56,7 +56,7 @@ const AppRoutes = () => (
       <Route path="/leader/master-data/kategori" element={<KategoriPage />} />
       <Route path="/leader/master-data/kondisi" element={<KondisiPage />} />
       <Route path="/leader/master-data/pelanggan" element={<PelangganPage />} />
-      <Route path="/leader/master-data/marketplace" element={<MarketplacePage />} />
+      <Route path="/leader/master-data/marketplace" element={<PlatformPage />} />
     </Route>
 
     <Route element={<ProtectedRoute roles={['ADMIN']}><MainLayout /></ProtectedRoute>}>

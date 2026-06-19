@@ -26,7 +26,7 @@ import HistoryIcon from '@mui/icons-material/History';
 
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 
 const DRAWER_WIDTH = 260;
 
