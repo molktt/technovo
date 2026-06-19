@@ -6,6 +6,8 @@ import Login from '../pages/Login';
 
 import LeaderDashboard from '../pages/leader/LeaderDashboard';
 import LiveSchedulesPage from '../pages/leader/LiveSchedulesPage';
+import BonusReport from '../pages/leader/BonusReport';
+import BonusRulesPage from '../pages/leader/master-data/BonusRulesPage';
 import LiveReport from '../pages/leader/reports/LiveReport';
 import MarketplaceReport from '../pages/leader/reports/MarketplaceReport';
 import ReturnReport from '../pages/leader/reports/ReturnReport';
@@ -36,7 +38,7 @@ const AppRoutes = () => (
       <Route path="/leader/live-sales" element={<LiveReport />} />
       <Route path="/leader/marketplace" element={<MarketplaceReport />} />
       <Route path="/leader/returns" element={<ReturnReport />} />
-      <Route path="/leader/bonus" element={<BonusPage title="Perhitungan Bonus Host" />} />
+      <Route path="/leader/bonus" element={<BonusReport />} />
       <Route path="/leader/products" element={<ProductsPage canDelete />} />
       <Route path="/leader/stock" element={<StockMovementsPage />} />
       <Route path="/leader/users" element={<UsersPage />} />
@@ -44,11 +46,11 @@ const AppRoutes = () => (
       <Route path="/leader/laporan-live" element={<LiveReport />} />
       <Route path="/leader/laporan-marketplace" element={<MarketplaceReport />} />
       <Route path="/leader/laporan-retur" element={<ReturnReport />} />
-      <Route path="/leader/perhitungan-bonus" element={<BonusPage title="Perhitungan Bonus Host" />} />
+      <Route path="/leader/perhitungan-bonus" element={<BonusReport />} />
       <Route path="/leader/master-data/produk" element={<ProductsPage canDelete />} />
       <Route path="/leader/master-data/kategori" element={<ProductsPage title="Kategori Produk" />} />
       <Route path="/leader/master-data/kondisi" element={<ProductsPage title="Kondisi Produk" />} />
-      <Route path="/leader/master-data/bonus-host" element={<ProductsPage title="Bonus Host" />} />
+      <Route path="/leader/master-data/bonus-host" element={<BonusRulesPage />} />
       <Route path="/leader/master-data/pelanggan" element={<ProductsPage title="Pelanggan" />} />
       <Route path="/leader/master-data/marketplace" element={<ProductsPage title="Marketplace" />} />
     </Route>
