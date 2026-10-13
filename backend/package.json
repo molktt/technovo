@@ -1,19 +1,31 @@
 {
+  "type": "module",
   "name": "technovo-backend",
   "version": "1.0.0",
-  "description": "TECHNOVO Online Sales Monitoring & Analytics System - Backend",
+  "description": "REST API untuk platform manajemen penjualan live shopping dan marketplace",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "generate-sql": "node scripts/generate-sql.js"
+    "seed:leader": "node scripts/seed-leader.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
+    "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.0",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mysql2": "^3.12.0"
+    "morgan": "^1.10.0",
+    "multer": "^1.4.5-lts.1",
+    "mysql2": "^3.11.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {},
+  "engines": {
+    "node": ">=18.18.0"
   }
 }

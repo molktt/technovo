@@ -1,15 +1,85 @@
-const mysql = require('mysql2/promise');
-require('dotenv').config();
+// Konfigurasi koneksi database MySQL
+import mysql from 'mysql2/promise';
+import env from './env.js';
 
+// Pool koneksi database
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'technovo_db',
+  host: env.DB_HOST,
+  port: env.DB_PORT,
+  user: env.DB_USER,
+  password: env.DB_PASSWORD,
+  database: env.DB_NAME,
+  timezone: env.DB_TIMEZONE,
+  dateStrings: true,
+  decimalNumbers: true,
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-  dateStrings: true,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 0,
 });
 
-module.exports = pool;
+/**
+ * Eksekusi query dengan placeholder
+ * @param {string} sql - Query SQL
+ * @param {Array} params - Parameter untuk placeholder
+ * @returns {Promise<Array>} Hasil query
+ */
+export async function query(sql, params = []) {
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+}
+
+/**
+ * Eksekusi query dan kembalikan hanya baris pertama
+ * @param {string} sql - Query SQL
+ * @param {Array} params - Parameter untuk placeholder
+ * @returns {Promise<Object|null>} Satu baris atau null
+ */
+export async function queryOne(sql, params = []) {
+  const rows = await query(sql, params);
+  return rows.length > 0 ? rows[0] : null;
+}
+
+/**
+ * Jalankan transaksi dengan callback
+ * @param {Function} callback - Fungsi yang menerima connection
+ * @returns {Promise<any>} Hasil dari callback
+ */
+export async function withTransaction(callback) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await callback(connection);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+/**
+ * Test koneksi database
+ * @returns {Promise<boolean>}
+ */
+export async function testConnection() {
+  try {
+    const [rows] = await pool.execute('SELECT 1 as test');
+    return rows[0].test === 1;
+  } catch (error) {
+    console.error('Koneksi database gagal:', error.message);
+    return false;
+  }
+}
+
+/**
+ * Tutup pool koneksi
+ */
+export async function closePool() {
+  await pool.end();
+}
+
+export default pool;
