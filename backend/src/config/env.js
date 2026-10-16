@@ -20,6 +20,13 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string(),
   LOGIN_GENERIC_ERROR: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
+  // Analisis
+  OUTLIER_IQR_K: z.string().default('3').transform(Number),
+  MIN_COUNT_RULE: z.string().default('2').transform(Number),
+  MIN_TRX_PER_SEGMEN: z.string().default('30').transform(Number),
+  RFM_VALID_HOURS: z.string().default('24').transform(Number),
+  MIN_SUPPORT: z.string().default('0.02').transform(Number),
+  MIN_CONFIDENCE: z.string().default('0.5').transform(Number),
 });
 
 // Parse dan validasi

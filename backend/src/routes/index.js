@@ -16,6 +16,7 @@ import laporanRoutes from './laporan.routes.js';
 import logRoutes from './log.routes.js';
 import importRoutes from './import.routes.js';
 import exportRoutes from './export.routes.js';
+import analisisRoutes from './analisis.routes.js';
 
 const router = Router();
 
@@ -80,5 +81,8 @@ router.use('/import', authenticate, importRoutes);
 
 // Export routes
 router.use('/export', authenticate, exportRoutes);
+
+// Analisis routes
+router.use('/analisis', authenticate, analisisRoutes);
 
 export default router;
