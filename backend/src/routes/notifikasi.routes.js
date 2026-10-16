@@ -40,10 +40,10 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
 }));
 
 /**
- * PUT /api/notifikasi/:id_notifikasi/baca
+ * PATCH /api/notifikasi/:id_notifikasi/baca
  * Tandai satu notifikasi sebagai dibaca
  */
-router.put('/:id_notifikasi/baca', authenticate, asyncHandler(async (req, res) => {
+router.patch('/:id_notifikasi/baca', authenticate, asyncHandler(async (req, res) => {
   const id = parseInt(req.params.id_notifikasi);
   if (isNaN(id)) {
     return res.status(400).json({ message: 'ID tidak valid' });
@@ -54,10 +54,10 @@ router.put('/:id_notifikasi/baca', authenticate, asyncHandler(async (req, res) =
 }));
 
 /**
- * PUT /api/notifikasi/baca-semua
+ * PATCH /api/notifikasi/baca-semua
  * Tandai semua notifikasi sebagai dibaca
  */
-router.put('/baca-semua', authenticate, asyncHandler(async (req, res) => {
+router.patch('/baca-semua', authenticate, asyncHandler(async (req, res) => {
   await tandaiSemuaDibaca(req.user.id_user);
   res.json({ data: { message: 'Semua notifikasi ditandai dibaca' } });
 }));

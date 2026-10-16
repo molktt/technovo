@@ -69,9 +69,9 @@ bonusConfigRouter.get('/', asyncHandler(async (req, res) => {
   // Data
   const data = await query(
     `SELECT id_konfigurasi, nama_konfigurasi, tipe_bonus, nilai, min_penjualan,
-            berlaku_mulai, berlaku_sampai, status, created_at
+            berlaku_mulai, berlaku_sampai, status
      FROM konfigurasi_bonus ${whereClause}
-     ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+     ORDER BY id_konfigurasi DESC LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
 
@@ -86,7 +86,7 @@ bonusConfigRouter.get('/:id_konfigurasi', asyncHandler(async (req, res) => {
 
   const data = await queryOne(
     `SELECT id_konfigurasi, nama_konfigurasi, tipe_bonus, nilai, min_penjualan,
-            berlaku_mulai, berlaku_sampai, status, created_at
+            berlaku_mulai, berlaku_sampai, status
      FROM konfigurasi_bonus WHERE id_konfigurasi = ?`,
     [id]
   );
@@ -119,7 +119,7 @@ bonusConfigRouter.post('/', asyncHandler(async (req, res) => {
 
   const created = await queryOne(
     `SELECT id_konfigurasi, nama_konfigurasi, tipe_bonus, nilai, min_penjualan,
-            berlaku_mulai, berlaku_sampai, status, created_at
+            berlaku_mulai, berlaku_sampai, status
      FROM konfigurasi_bonus WHERE id_konfigurasi = ?`,
     [result.insertId]
   );
@@ -180,7 +180,7 @@ bonusConfigRouter.put('/:id_konfigurasi', asyncHandler(async (req, res) => {
 
   const updated = await queryOne(
     `SELECT id_konfigurasi, nama_konfigurasi, tipe_bonus, nilai, min_penjualan,
-            berlaku_mulai, berlaku_sampai, status, created_at
+            berlaku_mulai, berlaku_sampai, status
      FROM konfigurasi_bonus WHERE id_konfigurasi = ?`,
     [id]
   );

@@ -8,6 +8,12 @@ import masterRoutes from './master.routes.js';
 import stokRoutes from './stok.routes.js';
 import notifikasiRoutes from './notifikasi.routes.js';
 import pesananRoutes from './pesanan.routes.js';
+import jadwalRoutes from './jadwal.routes.js';
+import laporanLiveRoutes from './laporanLive.routes.js';
+import bonusRoutes from './bonus.routes.js';
+import dashboardRoutes from './dashboard.routes.js';
+import laporanRoutes from './laporan.routes.js';
+import logRoutes from './log.routes.js';
 
 const router = Router();
 
@@ -48,5 +54,23 @@ router.use('/notifikasi', authenticate, notifikasiRoutes);
 
 // Pesanan routes (marketplace)
 router.use('/pesanan', authenticate, pesananRoutes);
+
+// Jadwal live routes
+router.use('/jadwal-live', authenticate, jadwalRoutes);
+
+// Laporan live routes
+router.use('/laporan-live', authenticate, laporanLiveRoutes);
+
+// Bonus routes
+router.use('/bonus', authenticate, bonusRoutes);
+
+// Dashboard routes
+router.use('/dashboard', authenticate, dashboardRoutes);
+
+// Laporan routes
+router.use('/laporan', authenticate, laporanRoutes);
+
+// Log aktivitas routes
+router.use('/log-aktivitas', authenticate, logRoutes);
 
 export default router;
