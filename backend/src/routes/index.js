@@ -7,6 +7,7 @@ import usersRoutes from './users.routes.js';
 import masterRoutes from './master.routes.js';
 import stokRoutes from './stok.routes.js';
 import notifikasiRoutes from './notifikasi.routes.js';
+import pesananRoutes from './pesanan.routes.js';
 
 const router = Router();
 
@@ -44,5 +45,8 @@ router.use('/stok', authenticate, stokRoutes);
 
 // Notifikasi routes
 router.use('/notifikasi', authenticate, notifikasiRoutes);
+
+// Pesanan routes (marketplace)
+router.use('/pesanan', authenticate, pesananRoutes);
 
 export default router;
