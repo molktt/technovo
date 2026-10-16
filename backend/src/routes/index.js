@@ -4,6 +4,9 @@ import { testConnection } from '../config/db.js';
 import { authenticate } from '../middleware/auth.js';
 import authRoutes from './auth.routes.js';
 import usersRoutes from './users.routes.js';
+import masterRoutes from './master.routes.js';
+import stokRoutes from './stok.routes.js';
+import notifikasiRoutes from './notifikasi.routes.js';
 
 const router = Router();
 
@@ -33,7 +36,13 @@ router.use('/auth', authRoutes);
 // NOTE: Route spesifik diletakkan sebelum wildcard agar tidak tertangkap middleware
 router.use('/users', authenticate, usersRoutes);
 
-// Placeholder untuk route lain yang butuh autentikasi
-// router.use('/', authenticate, otherRoutes);
+// Master data routes
+router.use('/', authenticate, masterRoutes);
+
+// Stok routes
+router.use('/stok', authenticate, stokRoutes);
+
+// Notifikasi routes
+router.use('/notifikasi', authenticate, notifikasiRoutes);
 
 export default router;
