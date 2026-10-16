@@ -14,6 +14,8 @@ import bonusRoutes from './bonus.routes.js';
 import dashboardRoutes from './dashboard.routes.js';
 import laporanRoutes from './laporan.routes.js';
 import logRoutes from './log.routes.js';
+import importRoutes from './import.routes.js';
+import exportRoutes from './export.routes.js';
 
 const router = Router();
 
@@ -72,5 +74,11 @@ router.use('/laporan', authenticate, laporanRoutes);
 
 // Log aktivitas routes
 router.use('/log-aktivitas', authenticate, logRoutes);
+
+// Import routes
+router.use('/import', authenticate, importRoutes);
+
+// Export routes
+router.use('/export', authenticate, exportRoutes);
 
 export default router;
