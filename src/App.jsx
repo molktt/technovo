@@ -1,68 +1,138 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
-import { DevGallery } from '@/features/dev/DevGallery';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60 * 5, // 5 minutes
-      retry: 1,
-    },
-  },
-});
+import { queryClient } from '@/lib/queryClient';
+import { AuthProvider } from '@/contexts/AuthContext';
+import { ProtectedRoute, RouteLoader, NotFoundPage } from '@/components/layout';
 
-function App() {
+// Lazy loaded pages
+const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
+const ProfilPage = lazy(() => import('@/features/profil/ProfilPage'));
+const AppLayout = lazy(() => import('@/components/layout/AppLayout'));
+const PlaceholderPage = lazy(() => import('@/features/placeholder/PlaceholderPage'));
+
+// Route wrapper dengan lazy loading
+function LazyRoute({ children }) {
+  return (
+    <Suspense fallback={<RouteLoader />}>
+      {children}
+    </Suspense>
+  );
+}
+
+/**
+ * App Router - semua route aplikasi
+ */
+function AppRouter() {
+  return (
+    <Routes>
+      {/* Public routes */}
+      <Route
+        path="/login"
+        element={
+          <LazyRoute>
+            <LoginPage />
+          </LazyRoute>
+        }
+      />
+
+      {/* Protected routes dengan AppLayout */}
+      <Route
+        element={
+          <ProtectedRoute>
+            <LazyRoute>
+              <AppLayout />
+            </LazyRoute>
+          </ProtectedRoute>
+        }
+      >
+        {/* Dashboard */}
+        <Route
+          path="/dashboard"
+          element={
+            <LazyRoute>
+              <DashboardPage />
+            </LazyRoute>
+          }
+        />
+
+        {/* Profil */}
+        <Route
+          path="/profil"
+          element={
+            <LazyRoute>
+              <ProfilPage />
+            </LazyRoute>
+          }
+        />
+
+        {/* Data Master - Placeholder pages */}
+        <Route path="/produk" element={<LazyRoute><PlaceholderPage title="Produk" /></LazyRoute>} />
+        <Route path="/pelanggan" element={<LazyRoute><PlaceholderPage title="Pelanggan" /></LazyRoute>} />
+        <Route path="/host" element={<LazyRoute><PlaceholderPage title="Host" /></LazyRoute>} />
+        <Route path="/kategori" element={<LazyRoute><PlaceholderPage title="Kategori" /></LazyRoute>} />
+        <Route path="/kondisi" element={<LazyRoute><PlaceholderPage title="Kondisi" /></LazyRoute>} />
+        <Route path="/platform" element={<LazyRoute><PlaceholderPage title="Platform" /></LazyRoute>} />
+        <Route path="/bonus-config" element={<LazyRoute><PlaceholderPage title="Aturan Bonus" /></LazyRoute>} />
+
+        {/* Marketplace */}
+        <Route path="/pesanan" element={<LazyRoute><PlaceholderPage title="Penjualan Marketplace" /></LazyRoute>} />
+        <Route path="/stok" element={<LazyRoute><PlaceholderPage title="Stok Produk" /></LazyRoute>} />
+        <Route path="/import/pesanan" element={<LazyRoute><PlaceholderPage title="Import Pesanan" /></LazyRoute>} />
+
+        {/* Live Streaming */}
+        <Route path="/jadwal-live" element={<LazyRoute><PlaceholderPage title="Jadwal Live" /></LazyRoute>} />
+        <Route path="/laporan-live" element={<LazyRoute><PlaceholderPage title="Laporan Live" /></LazyRoute>} />
+        <Route path="/import/laporan-live" element={<LazyRoute><PlaceholderPage title="Import Laporan Live" /></LazyRoute>} />
+        <Route path="/bonus" element={<LazyRoute><PlaceholderPage title="Bonus Host" /></LazyRoute>} />
+
+        {/* Laporan */}
+        <Route path="/laporan" element={<LazyRoute><PlaceholderPage title="Laporan" /></LazyRoute>} />
+
+        {/* Analisis */}
+        <Route path="/analisis/penjualan" element={<LazyRoute><PlaceholderPage title="Analisis Penjualan" /></LazyRoute>} />
+        <Route path="/analisis/rfm" element={<LazyRoute><PlaceholderPage title="Analisis Pelanggan (RFM)" /></LazyRoute>} />
+        <Route path="/analisis/apriori" element={<LazyRoute><PlaceholderPage title="Pola Pembelian (Apriori)" /></LazyRoute>} />
+        <Route path="/analisis/live" element={<LazyRoute><PlaceholderPage title="Analisis Live" /></LazyRoute>} />
+
+        {/* Pusat Rekomendasi */}
+        <Route path="/rekomendasi" element={<LazyRoute><PlaceholderPage title="Pusat Rekomendasi" /></LazyRoute>} />
+
+        {/* Log Aktivitas */}
+        <Route path="/log-aktivitas" element={<LazyRoute><PlaceholderPage title="Log Aktivitas" /></LazyRoute>} />
+      </Route>
+
+      {/* Redirect root ke dashboard */}
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+
+      {/* 404 */}
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}
+
+/**
+ * App utama dengan provider
+ */
+export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          {/* Dev Gallery - only for development */}
-          <Route path="/" element={<DevGallery />} />
-
-          {/* Placeholder routes */}
-          <Route path="/dashboard" element={<PlaceholderPage title="Dashboard" />} />
-          <Route path="/produk" element={<PlaceholderPage title="Produk" />} />
-          <Route path="/pelanggan" element={<PlaceholderPage title="Pelanggan" />} />
-          <Route path="/host" element={<PlaceholderPage title="Host" />} />
-          <Route path="/kategori" element={<PlaceholderPage title="Kategori" />} />
-          <Route path="/kondisi" element={<PlaceholderPage title="Kondisi" />} />
-          <Route path="/platform" element={<PlaceholderPage title="Platform" />} />
-          <Route path="/bonus-config" element={<PlaceholderPage title="Aturan Bonus" />} />
-          <Route path="/pesanan" element={<PlaceholderPage title="Penjualan Marketplace" />} />
-          <Route path="/stok" element={<PlaceholderPage title="Stok Produk" />} />
-          <Route path="/import/pesanan" element={<PlaceholderPage title="Import Pesanan" />} />
-          <Route path="/jadwal-live" element={<PlaceholderPage title="Jadwal Live" />} />
-          <Route path="/laporan-live" element={<PlaceholderPage title="Laporan Live" />} />
-          <Route path="/import/laporan-live" element={<PlaceholderPage title="Import Laporan Live" />} />
-          <Route path="/bonus" element={<PlaceholderPage title="Bonus Host" />} />
-          <Route path="/laporan" element={<PlaceholderPage title="Laporan" />} />
-          <Route path="/analisis/penjualan" element={<PlaceholderPage title="Analisis Penjualan" />} />
-          <Route path="/analisis/rfm" element={<PlaceholderPage title="Analisis RFM" />} />
-          <Route path="/analisis/apriori" element={<PlaceholderPage title="Analisis Apriori" />} />
-          <Route path="/analisis/live" element={<PlaceholderPage title="Analisis Live" />} />
-          <Route path="/rekomendasi" element={<PlaceholderPage title="Pusat Rekomendasi" />} />
-          <Route path="/log-aktivitas" element={<PlaceholderPage title="Log Aktivitas" />} />
-          <Route path="/profil" element={<PlaceholderPage title="Profil" />} />
-
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-      <Toaster position="top-right" richColors />
+      <AuthProvider>
+        <BrowserRouter>
+          <AppRouter />
+          <Toaster
+            position="top-right"
+            richColors
+            closeButton
+            toastOptions={{
+              duration: 4000,
+            }}
+          />
+        </BrowserRouter>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
-
-function PlaceholderPage({ title }) {
-  return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold text-gray-800 mb-2">{title}</h1>
-        <p className="text-gray-500">Halaman dalam pengembangan...</p>
-      </div>
-    </div>
-  );
-}
-
-export default App;

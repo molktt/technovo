@@ -1,57 +1,37 @@
 import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
-
 const api = axios.create({
   baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  headers: { 'Content-Type': 'application/json' },
 });
 
-// Request interceptor - add token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
 
-// Response interceptor - handle errors
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response) {
-      const { status, data } = error.response;
+    const status = error.response?.status;
+    const data = error.response?.data;
+    const isLoginRequest = error.config?.url?.includes('/auth/login');
 
-      // 401 - Unauthorized: clear session and redirect to login
-      if (status === 401) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/login';
-        return Promise.reject({ status, message: 'Sesi berakhir, silakan login kembali' });
-      }
-
-      // Transform error to uniform format
-      const errorObj = {
-        status,
-        message: data.message || 'Terjadi kesalahan',
-        details: data.details || null,
-      };
-      return Promise.reject(errorObj);
+    if (status === 401 && !isLoginRequest) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      if (window.location.pathname !== '/login') window.location.assign('/login');
+      return Promise.reject({ status, message: data?.message || 'Sesi berakhir, silakan login kembali' });
     }
 
-    // Network error
     return Promise.reject({
-      status: 0,
-      message: 'Tidak dapat terhubung ke server',
-      details: null,
+      status: status || 0,
+      message: data?.message || (status ? 'Terjadi kesalahan' : 'Tidak dapat terhubung ke server'),
+      details: data?.details || null,
     });
-  }
+  },
 );
 
 export default api;

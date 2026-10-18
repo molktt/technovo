@@ -19,9 +19,9 @@ export function Button({
   const baseStyles = 'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
 
   const variants = {
-    primary: 'bg-primary text-white hover:bg-primary-dark',
-    outline: 'border-2 border-primary text-primary hover:bg-primary-light',
-    ghost: 'text-gray-600 hover:bg-gray-100 hover:text-gray-800',
+    primary: 'bg-primary text-white hover:bg-primary-hover active:bg-primary-dark',
+    outline: 'border border-primary text-primary hover:bg-primary-light active:bg-primary-light',
+    ghost: 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 active:bg-gray-200',
     danger: 'bg-red text-white hover:bg-red/90',
     success: 'bg-green text-white hover:bg-green/90',
   };
@@ -80,26 +80,32 @@ export function Input({
   label,
   error,
   className = '',
+  icon: Icon,
   ...props
 }) {
+  const generatedId = useId();
+  const inputId = props.id || generatedId;
   return (
     <div className={cn('space-y-1.5', className)}>
-      {label && <label className="text-sm font-medium text-gray-700">{label}</label>}
-      <input
-        className={cn(
-          'w-full px-3 py-2 text-sm border border-border rounded-lg',
-          'bg-white text-gray-800 placeholder:text-gray-400',
-          'focus:border-primary focus:ring-1 focus:ring-primary',
-          'disabled:bg-gray-50 disabled:cursor-not-allowed',
-          error && 'border-red focus:border-red focus:ring-red'
-        )}
-        {...props}
-      />
+      {label && <label htmlFor={inputId} className="text-sm font-medium text-gray-700">{label}</label>}
+      <div className="relative">
+        {Icon && <Icon aria-hidden="true" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />}
+        <input
+          id={inputId}
+          className={cn(
+            'w-full rounded-lg border border-border bg-white py-2 pr-3 text-sm text-gray-800 placeholder:text-gray-400',
+            Icon ? 'pl-10' : 'pl-3',
+            'focus:border-primary focus:ring-2 focus:ring-primary/15',
+            'disabled:bg-gray-50 disabled:cursor-not-allowed',
+            error && 'border-red focus:border-red focus:ring-2 focus:ring-red/15'
+          )}
+          {...props}
+        />
+      </div>
       {error && <p className="text-xs text-red">{error}</p>}
     </div>
   );
 }
-
 // Select
 export function Select({
   label,
@@ -116,9 +122,9 @@ export function Select({
         className={cn(
           'w-full px-3 py-2 text-sm border border-border rounded-lg',
           'bg-white text-gray-800',
-          'focus:border-primary focus:ring-1 focus:ring-primary',
+          'focus:border-primary focus:ring-2 focus:ring-primary/15',
           'disabled:bg-gray-50 disabled:cursor-not-allowed',
-          error && 'border-red focus:border-red focus:ring-red'
+          error && 'border-red focus:border-red focus:ring-2 focus:ring-red/15'
         )}
         {...props}
       >
@@ -146,8 +152,8 @@ export function Textarea({
         className={cn(
           'w-full px-3 py-2 text-sm border border-border rounded-lg resize-none',
           'bg-white text-gray-800 placeholder:text-gray-400',
-          'focus:border-primary focus:ring-1 focus:ring-primary',
-          error && 'border-red focus:border-red focus:ring-red'
+          'focus:border-primary focus:ring-2 focus:ring-primary/15',
+          error && 'border-red focus:border-red focus:ring-2 focus:ring-red/15'
         )}
         rows={3}
         {...props}
@@ -253,7 +259,7 @@ export function Modal({
   );
 }
 
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 
 // ConfirmDialog
 export function ConfirmDialog({
