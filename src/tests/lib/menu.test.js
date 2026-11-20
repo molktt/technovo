@@ -57,11 +57,11 @@ describe('getMenuForRole', () => {
     expect(hasBonusConfig).toBe(false);
   });
 
-  it('admin dapat import pesanan', () => {
+  it('admin memiliki menu import marketplace', () => {
     const menu = getMenuForRole('admin_operasional');
     const marketplace = menu.find(g => g.id === 'marketplace');
-    const importItem = marketplace?.items?.find(i => i.id === 'import-pesanan');
-    expect(importItem).toBeDefined();
+    const importItem = marketplace?.items?.find(i => i.id === 'import-marketplace');
+    expect(importItem).toMatchObject({ label: 'Import Excel', path: '/import' });
   });
 
   it('host hanya melihat menu live streaming', () => {

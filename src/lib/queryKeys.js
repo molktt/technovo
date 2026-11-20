@@ -44,5 +44,7 @@ export const queryKeys = {
   // Lain
   notifikasi: (params) => ['notifikasi', params],
   logAktivitas: (params) => ['log-aktivitas', params],
+  importRiwayat: (params) => ['import-riwayat', params],
+  marketplaceImportProfiles: ['marketplace-import', 'profiles'],
   bonusConfig: (params) => ['bonus-config', params],
 };

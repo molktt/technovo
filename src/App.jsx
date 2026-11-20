@@ -11,6 +11,7 @@ import { ProtectedRoute, RouteLoader, NotFoundPage } from '@/components/layout';
 const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
 const ProfilPage = lazy(() => import('@/features/profil/ProfilPage'));
+const ImportPage = lazy(() => import('@/features/import/ImportPage'));
 const AppLayout = lazy(() => import('@/components/layout/AppLayout'));
 const PlaceholderPage = lazy(() => import('@/features/placeholder/PlaceholderPage'));
 
@@ -81,12 +82,13 @@ function AppRouter() {
         {/* Marketplace */}
         <Route path="/pesanan" element={<LazyRoute><PlaceholderPage title="Penjualan Marketplace" /></LazyRoute>} />
         <Route path="/stok" element={<LazyRoute><PlaceholderPage title="Stok Produk" /></LazyRoute>} />
-        <Route path="/import/pesanan" element={<LazyRoute><PlaceholderPage title="Import Pesanan" /></LazyRoute>} />
+        <Route path="/import/pesanan" element={<Navigate to="/import" replace />} />
 
         {/* Live Streaming */}
         <Route path="/jadwal-live" element={<LazyRoute><PlaceholderPage title="Jadwal Live" /></LazyRoute>} />
         <Route path="/laporan-live" element={<LazyRoute><PlaceholderPage title="Laporan Live" /></LazyRoute>} />
-        <Route path="/import/laporan-live" element={<LazyRoute><PlaceholderPage title="Import Laporan Live" /></LazyRoute>} />
+        <Route path="/import/laporan-live" element={<Navigate to="/import" replace />} />
+        <Route path="/import" element={<LazyRoute><ImportPage /></LazyRoute>} />
         <Route path="/bonus" element={<LazyRoute><PlaceholderPage title="Bonus Host" /></LazyRoute>} />
 
         {/* Laporan */}

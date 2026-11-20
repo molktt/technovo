@@ -53,7 +53,7 @@ export const MENU_GROUPS = [
     items: [
       { id: 'pesanan', label: 'Penjualan', path: '/pesanan', roles: ['leader', 'admin_operasional'] },
       { id: 'stok', label: 'Stok Produk', path: '/stok', roles: ['leader', 'admin_operasional'] },
-      { id: 'import-pesanan', label: 'Import Excel', path: '/import/pesanan', roles: ['admin_operasional'] },
+      { id: 'import-marketplace', label: 'Import Excel', path: '/import', roles: ['admin_operasional'] },
     ],
   },
   {

@@ -7,7 +7,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
+  const token = localStorage.getItem('technovo_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -20,8 +20,8 @@ api.interceptors.response.use(
     const isLoginRequest = error.config?.url?.includes('/auth/login');
 
     if (status === 401 && !isLoginRequest) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      localStorage.removeItem('technovo_token');
+      localStorage.removeItem('technovo_user');
       if (window.location.pathname !== '/login') window.location.assign('/login');
       return Promise.reject({ status, message: data?.message || 'Sesi berakhir, silakan login kembali' });
     }
@@ -30,6 +30,7 @@ api.interceptors.response.use(
       status: status || 0,
       message: data?.message || (status ? 'Terjadi kesalahan' : 'Tidak dapat terhubung ke server'),
       details: data?.details || null,
+      data: data || null,
     });
   },
 );
