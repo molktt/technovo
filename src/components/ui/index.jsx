@@ -1,5 +1,7 @@
+import React, { useEffect, useId, useRef } from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 // Utility
 export function cn(...inputs) {
@@ -14,13 +16,14 @@ export function Button({
   className = '',
   disabled = false,
   loading = false,
+  type = 'button',
   ...props
 }) {
-  const baseStyles = 'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+  const baseStyles = 'inline-flex items-center justify-center gap-2 font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
 
   const variants = {
     primary: 'bg-primary text-white hover:bg-primary-hover active:bg-primary-dark',
-    outline: 'border border-primary text-primary hover:bg-primary-light active:bg-primary-light',
+    outline: 'border-2 border-primary text-primary hover:bg-primary-light active:bg-primary-light',
     ghost: 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 active:bg-gray-200',
     danger: 'bg-red text-white hover:bg-red/90',
     success: 'bg-green text-white hover:bg-green/90',
@@ -35,12 +38,14 @@ export function Button({
 
   return (
     <button
+      type={type}
       className={cn(baseStyles, variants[variant], sizes[size], className)}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       {...props}
     >
       {loading && (
-        <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+        <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
         </svg>
@@ -54,7 +59,7 @@ export function Button({
 export function Card({ children, className = '', padding = true }) {
   return (
     <div className={cn(
-      'bg-surface rounded-xl border border-border shadow-sm',
+      'bg-surface rounded-lg border border-border shadow-sm',
       padding && 'p-5',
       className
     )}>
@@ -65,13 +70,27 @@ export function Card({ children, className = '', padding = true }) {
 
 export function CardHeader({ title, subtitle, action, className = '' }) {
   return (
-    <div className={cn('flex items-start justify-between mb-4', className)}>
-      <div>
+    <div className={cn('mb-4 flex flex-wrap items-start justify-between gap-3', className)}>
+      <div className="min-w-0">
         <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
-        {subtitle && <p className="text-sm text-gray-500 mt-0.5">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 text-sm text-gray-500">{subtitle}</p>}
       </div>
-      {action}
+      {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>
+  );
+}
+
+// PageHeader - judul halaman + judul tab browser
+export function PageHeader({ title, subtitle, actions, className = '' }) {
+  usePageTitle(title);
+  return (
+    <header className={cn('flex flex-wrap items-start justify-between gap-4', className)}>
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
   );
 }
 
@@ -93,12 +112,13 @@ export function Input({
         <input
           id={inputId}
           className={cn(
-            'w-full rounded-lg border border-border bg-white py-2 pr-3 text-sm text-gray-800 placeholder:text-gray-400',
+            'w-full rounded-md border border-border bg-white py-2 pr-3 text-sm text-gray-800 placeholder:text-gray-400',
             Icon ? 'pl-10' : 'pl-3',
             'focus:border-primary focus:ring-2 focus:ring-primary/15',
             'disabled:bg-gray-50 disabled:cursor-not-allowed',
             error && 'border-red focus:border-red focus:ring-2 focus:ring-red/15'
           )}
+          aria-invalid={error ? 'true' : undefined}
           {...props}
         />
       </div>
@@ -106,6 +126,7 @@ export function Input({
     </div>
   );
 }
+
 // Select
 export function Select({
   label,
@@ -115,17 +136,21 @@ export function Select({
   className = '',
   ...props
 }) {
+  const generatedId = useId();
+  const selectId = props.id || generatedId;
   return (
     <div className={cn('space-y-1.5', className)}>
-      {label && <label className="text-sm font-medium text-gray-700">{label}</label>}
+      {label && <label htmlFor={selectId} className="text-sm font-medium text-gray-700">{label}</label>}
       <select
+        id={selectId}
         className={cn(
-          'w-full px-3 py-2 text-sm border border-border rounded-lg',
+          'w-full rounded-md border border-border px-3 py-2 text-sm',
           'bg-white text-gray-800',
           'focus:border-primary focus:ring-2 focus:ring-primary/15',
           'disabled:bg-gray-50 disabled:cursor-not-allowed',
           error && 'border-red focus:border-red focus:ring-2 focus:ring-red/15'
         )}
+        aria-invalid={error ? 'true' : undefined}
         {...props}
       >
         <option value="">{placeholder}</option>
@@ -145,16 +170,20 @@ export function Textarea({
   className = '',
   ...props
 }) {
+  const generatedId = useId();
+  const textareaId = props.id || generatedId;
   return (
     <div className={cn('space-y-1.5', className)}>
-      {label && <label className="text-sm font-medium text-gray-700">{label}</label>}
+      {label && <label htmlFor={textareaId} className="text-sm font-medium text-gray-700">{label}</label>}
       <textarea
+        id={textareaId}
         className={cn(
-          'w-full px-3 py-2 text-sm border border-border rounded-lg resize-none',
-          'bg-white text-gray-800 placeholder:text-gray-400',
+          'w-full resize-none rounded-md border border-border bg-white px-3 py-2 text-sm',
+          'text-gray-800 placeholder:text-gray-400',
           'focus:border-primary focus:ring-2 focus:ring-primary/15',
           error && 'border-red focus:border-red focus:ring-2 focus:ring-red/15'
         )}
+        aria-invalid={error ? 'true' : undefined}
         rows={3}
         {...props}
       />
@@ -182,7 +211,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
+        'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium',
         variants[variant],
         className
       )}
@@ -202,6 +231,9 @@ export function Modal({
   size = 'md',
   className = '',
 }) {
+  const panelRef = useRef(null);
+  const titleId = useId();
+
   useEffect(() => {
     if (open) {
       document.body.style.overflow = 'hidden';
@@ -221,6 +253,11 @@ export function Modal({
     return () => document.removeEventListener('keydown', handleEscape);
   }, [open, onClose]);
 
+  // Fokuskan panel dialog saat dibuka agar navigasi keyboard mulai dari dalam modal
+  useEffect(() => {
+    if (open) panelRef.current?.focus();
+  }, [open]);
+
   if (!open) return null;
 
   const sizes = {
@@ -232,34 +269,41 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/50 p-0 sm:items-center sm:p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={cn(
-        'bg-white rounded-xl shadow-lg w-full max-h-[90vh] flex flex-col',
-        sizes[size],
-        className
-      )}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-          <h2 className="text-lg font-semibold text-gray-800">{title}</h2>
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={cn(
+          'flex max-h-[92vh] w-full flex-col rounded-t-xl bg-white shadow-lg sm:rounded-xl',
+          sizes[size],
+          className
+        )}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+          <h2 id={titleId} className="text-lg font-semibold text-gray-800">{title}</h2>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+            aria-label="Tutup dialog"
+            className="rounded-md p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
           >
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
-        <div className="flex-1 overflow-auto p-5">
+        <div className="flex-1 overflow-y-auto p-5">
           {children}
         </div>
       </div>
     </div>
   );
 }
-
-import { useEffect, useId } from 'react';
 
 // ConfirmDialog
 export function ConfirmDialog({
@@ -274,23 +318,25 @@ export function ConfirmDialog({
 }) {
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm">
-      <p className="text-gray-600 mb-5">{message}</p>
-      <div className="flex gap-3 justify-end">
+      <p className="mb-5 text-gray-600">{message}</p>
+      <div className="flex justify-end gap-3">
         <button
+          type="button"
           onClick={onClose}
-          className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200"
+          className="rounded-md bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
         >
           {cancelText}
         </button>
         <button
+          type="button"
           onClick={() => {
             onConfirm();
             onClose();
           }}
           className={cn(
-            'px-4 py-2 text-sm font-medium text-white rounded-lg',
+            'rounded-md px-4 py-2 text-sm font-medium text-white',
             variant === 'danger' && 'bg-red hover:bg-red/90',
-            variant === 'primary' && 'bg-primary hover:bg-primary/90'
+            variant === 'primary' && 'bg-primary hover:bg-primary-hover'
           )}
         >
           {confirmText}
@@ -304,7 +350,8 @@ export function ConfirmDialog({
 export function Skeleton({ className = '', ...props }) {
   return (
     <div
-      className={cn('animate-pulse bg-gray-200 rounded', className)}
+      className={cn('animate-pulse rounded bg-gray-200', className)}
+      aria-hidden="true"
       {...props}
     />
   );
@@ -320,15 +367,15 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       {Icon && (
-        <div className="w-12 h-12 mb-4 text-gray-300">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <div className="mb-4 h-12 w-12 text-gray-300">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
             <polyline points="9 22 9 12 15 12 15 22" />
           </svg>
         </div>
       )}
-      <h3 className="text-base font-medium text-gray-600 mb-1">{title}</h3>
-      {description && <p className="text-sm text-gray-400 mb-4 max-w-sm">{description}</p>}
+      <h3 className="mb-1 text-base font-medium text-gray-600">{title}</h3>
+      {description && <p className="mb-4 max-w-sm text-sm text-gray-500">{description}</p>}
       {action}
     </div>
   );
@@ -341,19 +388,20 @@ export function ErrorState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
-      <div className="w-12 h-12 mb-4 text-red">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <div className="mb-4 h-12 w-12 text-red">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10" />
           <line x1="12" y1="8" x2="12" y2="12" />
           <line x1="12" y1="16" x2="12.01" y2="16" />
         </svg>
       </div>
-      <h3 className="text-base font-medium text-gray-800 mb-1">Oops!</h3>
-      <p className="text-sm text-gray-500 mb-4">{message}</p>
+      <h3 className="mb-1 text-base font-medium text-gray-800">Oops!</h3>
+      <p className="mb-4 text-sm text-gray-500">{message}</p>
       {onRetry && (
         <button
+          type="button"
           onClick={onRetry}
-          className="px-4 py-2 text-sm font-medium text-primary bg-primary-light rounded-lg hover:bg-primary/10"
+          className="rounded-md bg-primary-light px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10"
         >
           Coba Lagi
         </button>
@@ -374,15 +422,17 @@ export function Pagination({
   if (totalPages <= 1) return null;
 
   return (
-    <div className={cn('flex items-center justify-between', className)}>
+    <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
       <p className="text-sm text-gray-500">
         Menampilkan {((page - 1) * limit) + 1} - {Math.min(page * limit, total)} dari {total}
       </p>
       <div className="flex gap-1">
         <button
+          type="button"
           onClick={() => onPageChange?.(page - 1)}
           disabled={page <= 1}
-          className="px-3 py-1.5 text-sm rounded-lg border border-border disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+          aria-label="Halaman sebelumnya"
+          className="rounded-md border border-border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 hover:bg-gray-50"
         >
           ‹
         </button>
@@ -395,11 +445,13 @@ export function Pagination({
           return (
             <button
               key={pageNum}
+              type="button"
               onClick={() => onPageChange?.(pageNum)}
+              aria-current={pageNum === page ? 'page' : undefined}
               className={cn(
-                'px-3 py-1.5 text-sm rounded-lg border',
+                'rounded-md border px-3 py-1.5 text-sm',
                 pageNum === page
-                  ? 'bg-primary text-white border-primary'
+                  ? 'border-primary bg-primary text-white'
                   : 'border-border hover:bg-gray-50'
               )}
             >
@@ -408,9 +460,11 @@ export function Pagination({
           );
         })}
         <button
+          type="button"
           onClick={() => onPageChange?.(page + 1)}
           disabled={page >= totalPages}
-          className="px-3 py-1.5 text-sm rounded-lg border border-border disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+          aria-label="Halaman berikutnya"
+          className="rounded-md border border-border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 hover:bg-gray-50"
         >
           ›
         </button>
@@ -429,23 +483,23 @@ export function StatCard({
   className = '',
 }) {
   return (
-    <div className={cn('bg-white rounded-xl border border-border p-5', className)}>
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-sm text-gray-500 mb-1">{title}</p>
+    <div className={cn('rounded-lg border border-border bg-white p-5', className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="mb-1 text-sm text-gray-500">{title}</p>
           <p className="text-2xl font-bold text-gray-800">{value}</p>
-          {subtitle && <p className="text-xs text-gray-400 mt-1">{subtitle}</p>}
+          {subtitle && <p className="mt-1 text-xs text-gray-500">{subtitle}</p>}
         </div>
         {Icon && (
-          <div className="p-2 bg-primary-light rounded-lg">
-            <Icon className="w-5 h-5 text-primary" />
+          <div className="rounded-md bg-primary-light p-2">
+            <Icon className="h-5 w-5 text-primary" />
           </div>
         )}
       </div>
       {trend !== undefined && (
         <div className={cn(
           'mt-2 text-xs font-medium',
-          trend > 0 ? 'text-green' : trend < 0 ? 'text-red' : 'text-gray-400'
+          trend > 0 ? 'text-green' : trend < 0 ? 'text-red' : 'text-gray-500'
         )}>
           {trend > 0 ? '↑' : trend < 0 ? '↓' : ''} {Math.abs(trend).toFixed(1)}%
         </div>
@@ -454,7 +508,7 @@ export function StatCard({
   );
 }
 
-// DataTable
+// DataTable - tabel lebar digulir horizontal di dalam wadahnya
 export function DataTable({
   columns,
   data = [],
@@ -478,15 +532,16 @@ export function DataTable({
   }
 
   return (
-    <div className={cn('overflow-x-auto', className)}>
-      <table className="w-full">
+    <div className={cn('w-full overflow-x-auto', className)}>
+      <table className="w-full min-w-[640px]">
         <thead>
           <tr className="border-b border-border">
             {columns.map((col) => (
               <th
                 key={col.key}
+                scope="col"
                 className={cn(
-                  'px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider',
+                  'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500',
                   col.className
                 )}
               >
@@ -501,7 +556,7 @@ export function DataTable({
               key={row.id || rowIndex}
               onClick={() => onRowClick?.(row)}
               className={cn(
-                'hover:bg-gray-50 transition-colors',
+                'transition-colors hover:bg-gray-50',
                 onRowClick && 'cursor-pointer'
               )}
             >

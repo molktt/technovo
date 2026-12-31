@@ -1,23 +1,28 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
+/* Token warna mengikuti docs/DESIGN.md */
 :root {
-  --primary: #7057FF;
-  --primary-hover: #7A69FF;
-  --primary-active: #6645F7;
-  --page-background: #F6F4F0;
+  --primary: #6D45C9;
+  --primary-hover: #5A36A8;
+  --primary-active: #4E2E94;
+  --primary-tint: #EFEAFB;
+  --page-background: #F7F7FB;
   --surface: #FFFFFF;
-  --surface-alternate: #FAF8F4;
-  --border: #EAE5DE;
-  --text-strong: #221F1B;
-  --text-secondary: #6C675E;
-  --text-muted: #9C958A;
-  --primary-tint: #ECE9FC;
-  --success: #1F8A5B;
-  --warning: #855905;
-  --danger: #B85540;
-  --accent-orange: #D8874E;
-  --font-sans: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  --surface-alternate: #F9FAFB;
+  --border: #E5E7EB;
+  --text-strong: #1F2937;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+  --success: #10B981;
+  --success-tint: #D1FAE5;
+  --danger: #EF4444;
+  --danger-tint: #FEE2E2;
+  --warning: #F59E0B;
+  --warning-tint: #FEF3C7;
+  --accent-orange: #F97316;
+  --accent-orange-tint: #FFF7ED;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
 @theme {
@@ -29,31 +34,33 @@
   --color-surface: var(--surface);
   --color-surface-alt: var(--surface-alternate);
   --color-border: var(--border);
-  --color-gray-50: var(--surface-alternate);
-  --color-gray-100: #F1EEE8;
-  --color-gray-200: var(--border);
-  --color-gray-300: #D9D3CA;
-  --color-gray-400: var(--text-muted);
-  --color-gray-500: var(--text-secondary);
-  --color-gray-600: var(--text-secondary);
-  --color-gray-700: #403B34;
-  --color-gray-800: var(--text-strong);
-  --color-gray-900: var(--text-strong);
+  --color-gray-50: #F9FAFB;
+  --color-gray-100: #F3F4F6;
+  --color-gray-200: #E5E7EB;
+  --color-gray-300: #D1D5DB;
+  --color-gray-400: #9CA3AF;
+  --color-gray-500: #6B7280;
+  --color-gray-600: #4B5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1F2937;
+  --color-gray-900: #111827;
   --color-green: var(--success);
-  --color-green-light: #E7F3EC;
+  --color-green-light: var(--success-tint);
   --color-red: var(--danger);
-  --color-red-light: #F8ECE8;
+  --color-red-light: var(--danger-tint);
   --color-orange: var(--accent-orange);
-  --color-orange-light: #F8EFE6;
+  --color-orange-light: var(--accent-orange-tint);
   --color-yellow: var(--warning);
-  --color-yellow-light: #F5EFDF;
+  --color-yellow-light: var(--warning-tint);
   --font-family-sans: var(--font-sans);
-  --radius-sm: 8px;
-  --radius-md: 10px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
-  --shadow-sm: 0 1px 2px rgb(34 31 27 / 0.04), 0 2px 8px rgb(34 31 27 / 0.035);
-  --shadow-md: 0 4px 12px rgb(34 31 27 / 0.07);
+  --radius-2xl: 20px;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.07);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08);
 }
 
 * {
@@ -108,7 +115,7 @@ button {
 
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: #D9D3CA;
+  background: #D1D5DB;
 }
 
 @media (max-width: 640px) {

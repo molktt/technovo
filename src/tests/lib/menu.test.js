@@ -57,19 +57,22 @@ describe('getMenuForRole', () => {
     expect(hasBonusConfig).toBe(false);
   });
 
-  it('admin memiliki menu import marketplace', () => {
+  it('admin tidak memiliki menu import pesanan terpisah', () => {
     const menu = getMenuForRole('admin_operasional');
     const marketplace = menu.find(g => g.id === 'marketplace');
-    const importItem = marketplace?.items?.find(i => i.id === 'import-marketplace');
-    expect(importItem).toMatchObject({ label: 'Import Excel', path: '/import' });
+    const importItem = marketplace?.items?.find(i => i.id === 'import-pesanan');
+    expect(importItem).toBeUndefined();
+    expect(marketplace?.items?.find(i => i.id === 'import-marketplace')).toBeUndefined();
+    expect(marketplace?.items?.some(i => i.id === 'stok')).toBe(false);
   });
 
   it('host hanya melihat menu live streaming', () => {
     const menu = getMenuForRole('host');
     expect(menu.some(g => g.id === 'dashboard')).toBe(true);
     expect(menu.some(g => g.id === 'live-streaming')).toBe(true);
-    // Host tidak punya akses ke data-master, marketplace, analisis
-    expect(menu.some(g => g.id === 'data-master')).toBe(false);
+    // Host hanya mendapat akses baca ke Platform di grup Data Master
+    const master = menu.find(g => g.id === 'data-master');
+    expect(master?.items.map(item => item.id)).toEqual(['platform']);
     expect(menu.some(g => g.id === 'analisis')).toBe(false);
   });
 
@@ -101,17 +104,22 @@ describe('getAllPathsForRole', () => {
     expect(getAllPathsForRole('host')).toContain('/profil');
   });
 
-  it('leader memiliki path analisis', () => {
+  it('leader memiliki path analisis penjualan dan analisis live', () => {
     const paths = getAllPathsForRole('leader');
     expect(paths).toContain('/analisis/penjualan');
-    expect(paths).toContain('/analisis/rfm');
-    expect(paths).toContain('/analisis/apriori');
+    expect(paths).toContain('/analisis/live');
+  });
+
+  it('RFM dan Apriori digabung ke halaman analisis penjualan', () => {
+    const paths = getAllPathsForRole('leader');
+    expect(paths).not.toContain('/analisis/rfm');
+    expect(paths).not.toContain('/analisis/apriori');
   });
 
   it('admin tidak memiliki path analisis', () => {
     const paths = getAllPathsForRole('admin_operasional');
     expect(paths).not.toContain('/analisis/penjualan');
-    expect(paths).not.toContain('/analisis/rfm');
+    expect(paths).not.toContain('/analisis/live');
   });
 
   it('host tidak memiliki path marketplace', () => {
@@ -136,12 +144,17 @@ describe('canAccessPath', () => {
 
   it('leader dapat mengakses halaman analisis', () => {
     expect(canAccessPath('/analisis/penjualan', 'leader')).toBe(true);
-    expect(canAccessPath('/analisis/rfm', 'leader')).toBe(true);
+    expect(canAccessPath('/analisis/live', 'leader')).toBe(true);
+  });
+
+  it('jalur RFM dan Apriori tidak lagi menjadi menu', () => {
+    expect(canAccessPath('/analisis/rfm', 'leader')).toBe(false);
+    expect(canAccessPath('/analisis/apriori', 'leader')).toBe(false);
   });
 
   it('admin tidak dapat mengakses halaman analisis', () => {
     expect(canAccessPath('/analisis/penjualan', 'admin_operasional')).toBe(false);
-    expect(canAccessPath('/analisis/rfm', 'admin_operasional')).toBe(false);
+    expect(canAccessPath('/analisis/live', 'admin_operasional')).toBe(false);
   });
 
   it('host tidak dapat mengakses halaman leader', () => {

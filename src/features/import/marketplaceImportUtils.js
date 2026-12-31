@@ -36,6 +36,7 @@ export function marketplaceImportFormData({ file, profile, options, skuMapFile }
   form.append('potong_stok', String(options.potong_stok));
   form.append('gunakan_no_hp', String(options.gunakan_no_hp));
   form.append('pisahkan_tokopedia', String(options.pisahkan_tokopedia));
+  if (options.id_laporan_live) form.append('id_laporan_live', String(options.id_laporan_live));
   if (options.format_tanggal) form.append('format_tanggal', options.format_tanggal);
   for (const status of options.status_diimpor) form.append('status_diimpor', status);
   if (skuMapFile) form.append('pemetaan_sku', skuMapFile);

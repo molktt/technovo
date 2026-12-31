@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Lock, LogOut, AlertCircle, CheckCircle } from 'lucide-react';
+import { User, Lock, AlertCircle, CheckCircle } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -24,7 +24,6 @@ const passwordSchema = z.object({
  * Halaman Profil
  * - Data akun (readonly)
  * - Form ganti password
- * - Tombol logout
  */
 export function ProfilPage() {
   const { user, logout } = useAuth();
@@ -80,10 +79,6 @@ export function ProfilPage() {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
-  };
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -229,21 +224,6 @@ export function ProfilPage() {
         </form>
       </div>
 
-      {/* Tombol Logout */}
-      <div className="bg-white rounded-xl border border-red/20 p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-gray-800">Keluar dari Akun</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Anda akan keluar dari sesi ini dan perlu login kembali.
-            </p>
-          </div>
-          <Button variant="danger" onClick={handleLogout}>
-            <LogOut size={16} />
-            Keluar
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

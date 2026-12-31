@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
-import { Bell, Menu } from 'lucide-react';
+import { Bell, LogOut, Menu } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/components/ui';
 import { ROLE_LABELS } from '@/lib/menu';
 import api from '@/api/client';
+import { toast } from 'sonner';
 
 /**
  * Topbar komponen
@@ -14,8 +17,12 @@ import api from '@/api/client';
  */
 export function Topbar({ user, onMenuClick }) {
   const queryClient = useQueryClient();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
   const notifRef = useRef(null);
+  const avatarRef = useRef(null);
 
   // Fetch notifikasi
   const { data: notifData, isLoading: notifLoading } = useQuery({
@@ -37,6 +44,9 @@ export function Topbar({ user, onMenuClick }) {
       if (notifRef.current && !notifRef.current.contains(event.target)) {
         setNotifOpen(false);
       }
+      if (avatarRef.current && !avatarRef.current.contains(event.target)) {
+        setAvatarOpen(false);
+      }
     }
 
     document.addEventListener('mousedown', handleClickOutside);
@@ -46,10 +56,11 @@ export function Topbar({ user, onMenuClick }) {
   // Mark semua sudah dibaca
   const markAllRead = async () => {
     try {
-      await api.post('/notifikasi/baca-semua');
+      await api.patch('/notifikasi/baca-semua');
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['notifikasi'] });
     } catch (error) {
-      console.error('Gagal menandai semua dibaca:', error);
+      toast.error(error?.message || 'Gagal menandai notifikasi dibaca');
     }
   };
 
@@ -58,8 +69,9 @@ export function Topbar({ user, onMenuClick }) {
     try {
       await api.patch(`/notifikasi/${id}/baca`);
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['notifikasi'] });
     } catch (error) {
-      console.error('Gagal menandai dibaca:', error);
+      toast.error(error?.message || 'Gagal menandai notifikasi dibaca');
     }
   };
 
@@ -76,7 +88,7 @@ export function Topbar({ user, onMenuClick }) {
           <Menu size={20} />
         </button>
 
-        <p className="text-sm text-gray-500">
+        <p className="hidden text-sm text-gray-500 sm:block">
           Selamat datang, <b className="text-gray-800">{user?.nama || 'Pengguna'}</b>
         </p>
       </div>
@@ -87,8 +99,10 @@ export function Topbar({ user, onMenuClick }) {
         <div className="relative" ref={notifRef}>
           <button
             onClick={() => setNotifOpen(!notifOpen)}
-            className="relative p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
-            aria-label="Notifikasi"
+            className="relative p-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
+            aria-label={unreadCount > 0 ? `Notifikasi, ${unreadCount} belum dibaca` : 'Notifikasi'}
+            aria-expanded={notifOpen}
+            aria-haspopup="true"
           >
             <Bell size={18} />
             {unreadCount > 0 && (
@@ -158,6 +172,9 @@ export function Topbar({ user, onMenuClick }) {
                   ))
                 )}
               </div>
+              <div className="border-t border-border p-2 text-center">
+                <Link to="/notifikasi" onClick={() => setNotifOpen(false)} className="text-xs font-medium text-primary hover:underline">Lihat semua notifikasi</Link>
+              </div>
             </div>
           )}
         </div>
@@ -167,11 +184,47 @@ export function Topbar({ user, onMenuClick }) {
           {ROLE_LABELS[user?.role] || user?.role}
         </span>
 
-        {/* Avatar */}
-        <div className="w-9 h-9 bg-primary rounded-full flex items-center justify-center flex-shrink-0">
-          <span className="text-sm font-semibold text-white">
-            {user?.nama?.[0]?.toUpperCase() || 'U'}
-          </span>
+        {/* Avatar dan menu akun */}
+        <div className="relative" ref={avatarRef}>
+          <button
+            type="button"
+            onClick={() => setAvatarOpen((open) => !open)}
+            className="w-9 h-9 bg-primary rounded-full flex items-center justify-center flex-shrink-0"
+            aria-label="Menu akun pengguna"
+            aria-expanded={avatarOpen}
+            aria-haspopup="menu"
+            title={user?.nama || 'Pengguna'}
+          >
+            <span className="text-sm font-semibold text-white">{user?.nama?.[0]?.toUpperCase() || 'U'}</span>
+          </button>
+          {avatarOpen && (
+            <div className="absolute right-0 top-full mt-2 w-[min(280px,90vw)] overflow-hidden rounded-xl border border-border bg-white shadow-lg">
+              <div className="flex items-center gap-3 p-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
+                  {user?.nama?.[0]?.toUpperCase() || 'U'}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-gray-900">{user?.nama || 'Pengguna'}</p>
+                  <p className="mt-0.5 text-xs text-gray-500">{ROLE_LABELS[user?.role] || user?.role}</p>
+                </div>
+              </div>
+              <div className="border-t border-border p-1.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={async () => {
+                    setAvatarOpen(false);
+                    await logout();
+                    navigate('/login', { replace: true });
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red hover:bg-red-light"
+                >
+                  <LogOut size={16} />
+                  Keluar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

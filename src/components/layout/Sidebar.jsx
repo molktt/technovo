@@ -9,6 +9,7 @@ import { getMenuForRole, PROFILE_ITEM } from '@/lib/menu';
  * - Grup yang aktif otomatis terbuka
  * - Status buka-tutup diingat
  * - Item aktif berlatar lavender, teks ungu
+ * - Di layar kecil menjadi drawer (bisa ditutup dengan Esc atau klik overlay)
  */
 export function Sidebar({ user, isOpen, onClose }) {
   const location = useLocation();
@@ -43,6 +44,16 @@ export function Sidebar({ user, isOpen, onClose }) {
     });
   }, [location.pathname, menu]);
 
+  // Tutup drawer dengan tombol Esc
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
   const toggleGroup = (groupId) => {
     setOpenGroups(prev => ({
       ...prev,
@@ -53,38 +64,41 @@ export function Sidebar({ user, isOpen, onClose }) {
   // Cek apakah path adalah aktif
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
 
-  // Jika drawer, tampilkan overlay
-  if (!isOpen) return null;
-
   return (
     <>
       {/* Overlay untuk mobile */}
-      <div
-        className="fixed inset-0 bg-black/30 z-40 lg:hidden"
-        onClick={onClose}
-      />
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
 
       {/* Sidebar */}
-      <aside className={cn(
-        'fixed left-0 top-0 z-50 h-full w-[230px] flex flex-col bg-white border-r border-border',
-        'transition-transform duration-200 lg:translate-x-0',
-        isOpen ? 'translate-x-0' : '-translate-x-full'
-      )}>
+      <aside
+        id="sidebar-utama"
+        className={cn(
+          'fixed left-0 top-0 z-50 flex h-full w-[260px] max-w-[85vw] flex-col border-r border-border bg-white',
+          'transition-transform duration-200 lg:translate-x-0',
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        )}
+      >
         {/* Logo */}
-        <div className="h-[72px] flex items-center gap-3 px-4 border-b border-border">
-          <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center flex-shrink-0">
-            <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+        <div className="flex h-[72px] flex-shrink-0 items-center gap-3 border-b border-border px-4">
+          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary">
+            <svg className="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
               <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
             </svg>
           </div>
           <div className="min-w-0">
-            <h1 className="font-bold text-sm tracking-wide text-gray-800">TECHNOVO</h1>
-            <p className="text-[10px] text-gray-400">Decision Support System</p>
+            <h1 className="text-sm font-bold tracking-wide text-gray-800">TECHNOVO</h1>
+            <p className="text-[10px] text-gray-500">Indonesia</p>
           </div>
         </div>
 
         {/* Menu */}
-        <nav className="flex-1 overflow-y-auto py-3 px-2">
+        <nav aria-label="Menu utama" className="flex-1 overflow-y-auto px-2 py-3">
           {menu.map((group) => {
             const Icon = group.icon;
             const isGroupOpen = openGroups[group.id];
@@ -96,14 +110,15 @@ export function Sidebar({ user, isOpen, onClose }) {
                   key={group.id}
                   to={group.path}
                   onClick={onClose}
+                  aria-current={isActive(group.path) ? 'page' : undefined}
                   className={cn(
-                    'flex items-center gap-3 px-3 py-2.5 mx-1 my-0.5 rounded-lg text-sm font-medium transition-colors',
+                    'mx-1 my-0.5 flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
                     isActive(group.path)
                       ? 'bg-primary-light text-primary'
                       : 'text-gray-600 hover:bg-gray-50 hover:text-gray-800'
                   )}
                 >
-                  <Icon size={18} className="flex-shrink-0" />
+                  <Icon size={18} className="flex-shrink-0" aria-hidden="true" />
                   <span>{group.label}</span>
                 </Link>
               );
@@ -113,33 +128,36 @@ export function Sidebar({ user, isOpen, onClose }) {
             return (
               <div key={group.id} className="mb-1">
                 <button
+                  type="button"
                   onClick={() => toggleGroup(group.id)}
+                  aria-expanded={isGroupOpen}
                   className={cn(
-                    'w-full flex items-center gap-3 px-3 py-2.5 mx-1 rounded-lg text-sm font-medium transition-colors',
+                    'mx-1 flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
                     'text-gray-600 hover:bg-gray-50'
                   )}
                 >
-                  <Icon size={18} className="flex-shrink-0" />
+                  <Icon size={18} className="flex-shrink-0" aria-hidden="true" />
                   <span className="flex-1 text-left">{group.label}</span>
                   {isGroupOpen ? (
-                    <ChevronDown size={16} className="text-gray-400" />
+                    <ChevronDown size={16} className="text-gray-400" aria-hidden="true" />
                   ) : (
-                    <ChevronRight size={16} className="text-gray-400" />
+                    <ChevronRight size={16} className="text-gray-400" aria-hidden="true" />
                   )}
                 </button>
 
                 {isGroupOpen && (
-                  <div className="ml-4 py-1 border-l border-border">
+                  <div className="ml-4 border-l border-border py-1">
                     {group.items.map((item) => (
                       <Link
                         key={item.id}
                         to={item.path}
                         onClick={onClose}
+                        aria-current={isActive(item.path) ? 'page' : undefined}
                         className={cn(
-                          'flex items-center gap-2 px-3 py-2 mx-1 rounded-lg text-sm transition-colors',
+                          'mx-1 flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors',
                           isActive(item.path)
-                            ? 'bg-primary-light text-primary font-medium'
-                            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
+                            ? 'bg-primary-light font-medium text-primary'
+                            : 'text-gray-600 hover:bg-gray-50 hover:text-gray-700'
                         )}
                       >
                         {item.label}
@@ -153,18 +171,19 @@ export function Sidebar({ user, isOpen, onClose }) {
         </nav>
 
         {/* Profile di bottom */}
-        <div className="p-2 border-t border-border">
+        <div className="flex-shrink-0 border-t border-border p-2">
           <Link
             to={PROFILE_ITEM.path}
             onClick={onClose}
+            aria-current={isActive(PROFILE_ITEM.path) ? 'page' : undefined}
             className={cn(
-              'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors',
+              'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-colors',
               isActive(PROFILE_ITEM.path)
                 ? 'bg-primary-light text-primary'
                 : 'text-gray-600 hover:bg-gray-50'
             )}
           >
-            <PROFILE_ITEM.icon size={18} className="flex-shrink-0" />
+            <PROFILE_ITEM.icon size={18} className="flex-shrink-0" aria-hidden="true" />
             <span>{PROFILE_ITEM.label}</span>
           </Link>
         </div>

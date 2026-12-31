@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Download, FileSpreadsheet, RefreshCw, ShieldCheck, UploadCloud } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import api from '@/api/client';
 import { toast } from 'sonner';
 import { getMarketplaceImportProfiles, previewMarketplaceImport, submitMarketplaceImport } from '@/api/import';
 import { Badge, Button, Card, CardHeader, DataTable, EmptyState, ErrorState, Skeleton, StatCard } from '@/components/ui';
@@ -54,10 +55,14 @@ export default function MarketplaceImport({ onShowHistory }) {
   const [confirmed, setConfirmed] = useState(false);
   const [options, setOptions] = useState({
     mode_kriteria: 'selesai', status_diimpor: [], basis_harga: '', potong_stok: false,
-    gunakan_no_hp: false, pisahkan_tokopedia: false, format_tanggal: '',
+    gunakan_no_hp: false, pisahkan_tokopedia: false, format_tanggal: '', id_laporan_live: '',
   });
 
   const profilesQuery = useQuery({ queryKey: queryKeys.marketplaceImportProfiles, queryFn: getMarketplaceImportProfiles });
+  const liveReportsQuery = useQuery({
+    queryKey: ['laporan-live', 'completed-for-marketplace-import'],
+    queryFn: async () => (await api.get('/laporan-live', { params: { status: 'selesai', page: 1, limit: 100 } })).data?.data || [],
+  });
   const selectedProfile = profilesQuery.data?.find(item => item.id === profile);
   const previewMutation = useMutation({
     mutationFn: ({ selectedProfileId, selectedFile, selectedMap, currentOptions }) => previewMarketplaceImport(marketplaceImportFormData({
@@ -82,6 +87,7 @@ export default function MarketplaceImport({ onShowHistory }) {
       setConfirmed(false);
       queryClient.invalidateQueries({ queryKey: ['import-riwayat'] });
       queryClient.invalidateQueries({ queryKey: ['pesanan'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       toast.success('Import marketplace selesai');
     },
     onError: error => {
@@ -233,12 +239,21 @@ export default function MarketplaceImport({ onShowHistory }) {
         <Card>
           <CardHeader title="3. Opsi import" subtitle="Opsi yang mengubah hasil harus diikuti pratinjau ulang." />
           <div className="grid gap-5 md:grid-cols-2">
-            <OptionLabel title="Kriteria pesanan" description="Pesanan yang batal, belum dibayar, atau seluruhnya diretur tetap dilewati.">
+            <OptionLabel title="Kriteria pesanan" description="Pesanan retur atau batal dilewati; kriteria Selesai hanya memasukkan pesanan yang sudah diterima.">
               <select value={options.mode_kriteria} onChange={event => updateOption('mode_kriteria', event.target.value)} className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none"><option value="selesai">Selesai</option><option value="status">Berdasarkan status</option></select>
             </OptionLabel>
             <OptionLabel title="Basis harga" description={PRICE_HELP[options.basis_harga] || 'Pilih harga per item yang akan disimpan.'}>
               <select value={options.basis_harga} onChange={event => updateOption('basis_harga', event.target.value)} className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none">{basisHargaOptions.map(value => <option key={value} value={value}>{PRICE_LABELS[value] || value}</option>)}</select>
             </OptionLabel>
+          </div>
+          <div className="mt-5">
+            <label htmlFor="marketplace-live-session" className="mb-1.5 block text-sm font-medium text-gray-800">Sesi live terkait (opsional)</label>
+            <select id="marketplace-live-session" value={options.id_laporan_live} onChange={event => updateOption('id_laporan_live', event.target.value)} className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none">
+              <option value="">Tidak dikaitkan ke sesi live</option>
+              {(liveReportsQuery.data || []).map(row => <option key={row.id_laporan} value={row.id_laporan}>{row.tanggal} · {row.judul} · {row.nama_host} · {row.nama_platform}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-gray-500">Pilih sesi yang menghasilkan pesanan ini. Pesanan baru maupun pesanan yang sudah pernah diimpor akan dikaitkan; hanya yang selesai tanpa retur masuk ke bonus host.</p>
+            {liveReportsQuery.isError && <p role="alert" className="mt-1 text-xs text-red">Daftar sesi live tidak dapat dimuat.</p>}
           </div>
           {options.mode_kriteria === 'status' && <fieldset className="mt-5 rounded-lg border border-border p-4"><legend className="px-1 text-sm font-semibold">Pilih status yang akan diimpor</legend>{statusOptions.length ? <div className="grid gap-2 sm:grid-cols-2">{statusOptions.map(item => <label key={item.status} className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={options.status_diimpor.includes(item.status)} onChange={() => updateOption('status_diimpor', toggleSelectedStatus(options.status_diimpor, item.status))} className="accent-primary"/>{item.status}<span className="text-gray-400">({item.jumlah_baris})</span></label>)}</div> : <p className="text-sm text-gray-500">Belum ada nilai status. Perbarui pratinjau untuk memuat status.</p>}</fieldset>}
           {profile === 'tiktok' && <label className="mt-5 flex items-start gap-3 rounded-lg border border-border p-4 text-sm"><input type="checkbox" checked={options.pisahkan_tokopedia} onChange={event => updateOption('pisahkan_tokopedia', event.target.checked)} className="mt-1 accent-primary"/><span><b>Pisahkan Tokopedia</b><span className="mt-1 block text-gray-500">Invoice Tokopedia akan menggunakan platform Tokopedia. Pastikan platform tersedia di master.</span></span></label>}
@@ -250,7 +265,7 @@ export default function MarketplaceImport({ onShowHistory }) {
         {preview.sku_tidak_cocok?.length > 0 && <SkuMismatchCard rows={preview.sku_tidak_cocok} inputRef={skuInput} mapFile={skuMapFile} mapError={skuMapError} onPick={() => skuInput.current?.click()} onSelect={selectSkuMap}/>}
 
         {previewError && <p role="alert" className="text-sm text-red">{previewError}</p>}
-        <Card className="border-primary/20"><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="mt-1 accent-primary"/><span><b>Saya sudah memeriksa pratinjau dan opsi import.</b><span className="mt-1 block text-gray-500">Pesanan yang diimpor akan disimpan dengan status Selesai.</span></span></label>
+        <Card className="border-primary/20"><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="mt-1 accent-primary"/><span><b>Saya sudah memeriksa pratinjau dan opsi import.</b><span className="mt-1 block text-gray-500">{options.mode_kriteria === 'status' ? 'Pesanan impor disimpan sebagai Dikirim dan belum dihitung sebagai bonus sampai statusnya Selesai.' : 'Pesanan impor disimpan sebagai Selesai; pesanan batal dan retur dilewati.'}</span></span></label>
           <div className="mt-4 flex flex-wrap justify-between gap-3"><Button variant="outline" onClick={() => setStep(1)}><ArrowLeft size={16}/>Kembali ke pratinjau</Button><Button disabled={!canSubmit} loading={importMutation.isPending} onClick={() => { setResult(null); setResultError(''); importMutation.mutate(); }}><CheckCircle2 size={16}/>Impor</Button></div>
           {!preview.jumlah_pesanan_lolos && <p className="mt-3 text-sm text-gray-500">Tidak ada pesanan yang lolos kriteria untuk diimpor.</p>}
         </Card>

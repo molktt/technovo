@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Routes, Route } from 'react-router-dom';
 
 // Mock hooks dan components
 const mockNavigate = vi.fn();
@@ -208,7 +208,11 @@ describe('RoleRoute', () => {
 
 describe('ForbiddenPage', () => {
   it('menampilkan pesan akses ditolak', () => {
-    render(<ForbiddenPage />);
+    render(
+      <MemoryRouter>
+        <ForbiddenPage />
+      </MemoryRouter>
+    );
 
     expect(screen.getByText('Akses Ditolak')).toBeInTheDocument();
     expect(screen.getByText(/tidak memiliki izin/i)).toBeInTheDocument();
@@ -218,7 +222,11 @@ describe('ForbiddenPage', () => {
 
 describe('NotFoundPage', () => {
   it('menampilkan pesan halaman tidak ditemukan', () => {
-    render(<NotFoundPage />);
+    render(
+      <MemoryRouter>
+        <NotFoundPage />
+      </MemoryRouter>
+    );
 
     expect(screen.getByText('Halaman Tidak Ditemukan')).toBeInTheDocument();
     expect(screen.getByText(/tidak tersedia/i)).toBeInTheDocument();

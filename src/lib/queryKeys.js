@@ -30,13 +30,16 @@ export const queryKeys = {
   laporanLive: (params) => ['laporan-live', params],
   sesiBelumDilaporkan: ['laporan-live', 'belum-dilaporkan'],
   bonus: (params) => ['bonus', params],
+  bonusSaya: (params) => ['bonus', 'saya', params],
 
   // Analisis
   analisisRuns: (params) => ['analisis', 'runs', params],
   analisisRunDetail: (id) => ['analisis', 'run', id],
   analisisRFM: (params) => ['analisis', 'rfm', params],
   analisisAturan: (params) => ['analisis', 'aturan', params],
+  analisisItemset: (params) => ['analisis', 'itemset', params],
   analisisRekomendasi: (params) => ['analisis', 'rekomendasi', params],
+  analisisPusatRekomendasi: (params) => ['analisis', 'pusat-rekomendasi', params],
   analisisProdukTerlaris: (params) => ['analisis', 'produk-terlaris', params],
   analisisPerformaLive: (params) => ['analisis', 'performa-live', params],
   analisisPenjualan: (params) => ['analisis', 'penjualan', params],

@@ -9,7 +9,6 @@ import {
   TrendingUp,
   Lightbulb,
   History,
-  FileBarChart,
   UserCircle,
 } from 'lucide-react';
 
@@ -34,15 +33,15 @@ export const MENU_GROUPS = [
     id: 'data-master',
     label: 'Data Master',
     icon: Database,
-    roles: ['leader', 'admin_operasional'],
+    roles: ['leader', 'admin_operasional', 'host'],
     items: [
-      { id: 'produk', label: 'Produk', path: '/produk', roles: ['leader', 'admin_operasional'] },
-      { id: 'pelanggan', label: 'Pelanggan', path: '/pelanggan', roles: ['leader', 'admin_operasional'] },
-      { id: 'host', label: 'Host', path: '/host', roles: ['leader'] },
-      { id: 'kategori', label: 'Kategori', path: '/kategori', roles: ['leader', 'admin_operasional'] },
-      { id: 'kondisi', label: 'Kondisi', path: '/kondisi', roles: ['leader', 'admin_operasional'] },
-      { id: 'platform', label: 'Platform', path: '/platform', roles: ['leader', 'admin_operasional', 'host'] },
-      { id: 'bonus-config', label: 'Aturan Bonus', path: '/bonus-config', roles: ['leader'] },
+      { id: 'produk', label: 'Produk', path: '/master/produk', roles: ['leader', 'admin_operasional'] },
+      { id: 'pelanggan', label: 'Pelanggan', path: '/master/pelanggan', roles: ['leader', 'admin_operasional'] },
+      { id: 'host', label: 'Host', path: '/master/host', roles: ['leader'] },
+      { id: 'kategori', label: 'Kategori', path: '/master/kategori', roles: ['leader', 'admin_operasional'] },
+      { id: 'kondisi', label: 'Kondisi', path: '/master/kondisi', roles: ['leader', 'admin_operasional'] },
+      { id: 'platform', label: 'Platform', path: '/master/platform', roles: ['leader', 'admin_operasional', 'host'] },
+      { id: 'bonus-config', label: 'Aturan Bonus', path: '/master/aturan-bonus', roles: ['leader'] },
     ],
   },
   {
@@ -51,9 +50,7 @@ export const MENU_GROUPS = [
     icon: ShoppingCart,
     roles: ['leader', 'admin_operasional'],
     items: [
-      { id: 'pesanan', label: 'Penjualan', path: '/pesanan', roles: ['leader', 'admin_operasional'] },
-      { id: 'stok', label: 'Stok Produk', path: '/stok', roles: ['leader', 'admin_operasional'] },
-      { id: 'import-marketplace', label: 'Import Excel', path: '/import', roles: ['admin_operasional'] },
+      { id: 'pesanan', label: 'Penjualan', path: '/marketplace/pesanan', roles: ['leader', 'admin_operasional'] },
     ],
   },
   {
@@ -62,19 +59,11 @@ export const MENU_GROUPS = [
     icon: Radio,
     roles: ['leader', 'admin_operasional', 'host'],
     items: [
-      { id: 'jadwal-live', label: 'Jadwal Live', path: '/jadwal-live', roles: ['leader', 'host'] },
-      { id: 'laporan-live', label: 'Laporan Live', path: '/laporan-live', roles: ['leader', 'host'] },
-      { id: 'import-laporan-live', label: 'Import Laporan', path: '/import/laporan-live', roles: ['host'] },
-      { id: 'bonus', label: 'Bonus Saya', path: '/bonus', roles: ['leader', 'host'] },
+      { id: 'jadwal-live', label: 'Jadwal Live', path: '/live/jadwal', roles: ['leader', 'host'] },
+      { id: 'laporan-live', label: 'Laporan Live', path: '/live/laporan', roles: ['leader', 'host'] },
+      { id: 'bonus-host', label: 'Bonus Host', path: '/live/bonus', roles: ['leader'] },
+      { id: 'bonus', label: 'Bonus Saya', path: '/live/bonus-saya', roles: ['host'] },
     ],
-  },
-  {
-    id: 'laporan',
-    label: 'Laporan',
-    icon: FileBarChart,
-    path: '/laporan',
-    roles: ['leader', 'admin_operasional'],
-    standalone: true,
   },
   {
     id: 'analisis',
@@ -83,8 +72,6 @@ export const MENU_GROUPS = [
     roles: ['leader'],
     items: [
       { id: 'analisis-penjualan', label: 'Analisis Penjualan', path: '/analisis/penjualan', roles: ['leader'] },
-      { id: 'analisis-rfm', label: 'Analisis Pelanggan (RFM)', path: '/analisis/rfm', roles: ['leader'] },
-      { id: 'analisis-apriori', label: 'Pola Pembelian (Apriori)', path: '/analisis/apriori', roles: ['leader'] },
       { id: 'analisis-live', label: 'Analisis Live', path: '/analisis/live', roles: ['leader'] },
     ],
   },

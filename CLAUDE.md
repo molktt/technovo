@@ -8,7 +8,9 @@ Stack: React (Vite, JavaScript/JSX), React Router, TanStack Query, Axios, Rechar
 react-hook-form + zod, sonner (toast). Test: Vitest + Testing Library. Tanpa library UI besar tambahan.
 Perintah: npm install, npm run dev, npm run build, npm run lint, npm test.
 
-Env: VITE_API_URL (contoh http://localhost:4001/api). Jangan menulis URL atau token langsung di kode.
+Env: VITE_API_URL untuk base URL API (kosongkan di dev, memakai proxy /api; isi di production, contoh https://api.technovo.com/api).
+VITE_BACKEND_URL untuk target proxy dev server, harus sama dengan PORT di backend/.env (default 4002).
+Jangan menulis URL atau token langsung di kode.
 
 Konvensi:
 - Struktur src/: api/ (client axios dan fungsi per modul), components/ui, components/charts, components/layout,
@@ -29,7 +31,7 @@ Konvensi:
 Role dan menu (label role: leader = "Leader", admin_operasional = "Admin Operasional", host = "Host Live"):
 - Leader: Dashboard; Data Master (Produk, Pelanggan, Host, Kategori, Kondisi, Platform, Aturan Bonus); Marketplace
   (Penjualan Marketplace, Stok Produk); Live Streaming (Jadwal Live, Laporan Live, Bonus Host); Laporan;
-  Analisis (Analisis Penjualan, Analisis Pelanggan (RFM), Pola Pembelian (Apriori), Analisis Live);
+  Analisis (Analisis Penjualan, Analisis Live);
   pusat Rekomendasi; Log Aktivitas; Profil. Leader hanya membaca pesanan, stok, jadwal, laporan live, bonus.
 - Admin Operasional: Dashboard; Data Master (Produk, Pelanggan, Kategori, Kondisi, Platform); Marketplace
   (Penjualan Marketplace, Stok Produk, Import Excel); Laporan (export marketplace dan stok); Profil.

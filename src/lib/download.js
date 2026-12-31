@@ -62,42 +62,4 @@ export async function downloadFile(url, params = {}) {
   }
 }
 
-/**
- * Export laporan marketplace
- * @param {Date} dari - Tanggal mulai
- * @param {Date} sampai - Tanggal akhir
- */
-export async function exportMarketplace(dari, sampai) {
-  return downloadFile('/export/marketplace', {
-    dari: formatDate(dari),
-    sampai: formatDate(sampai),
-  });
-}
-
-/**
- * Export laporan live
- * @param {Date} dari - Tanggal mulai
- * @param {Date} sampai - Tanggal akhir
- */
-export async function exportLive(dari, sampai) {
-  return downloadFile('/export/live', {
-    dari: formatDate(dari),
-    sampai: formatDate(sampai),
-  });
-}
-
-/**
- * Format tanggal ke YYYY-MM-DD
- * @param {Date} date
- * @returns {string}
- */
-function formatDate(date) {
-  if (!date) return '';
-  const d = new Date(date);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 export default downloadFile;
