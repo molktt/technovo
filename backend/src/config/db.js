@@ -31,6 +31,41 @@ export async function query(sql, params = []) {
 }
 
 /**
+ * Eksekusi query dan kembalikan hasil mentah (ResultSetHeader untuk INSERT/UPDATE)
+ * @param {string} sql - Query SQL
+ * @param {Array} params - Parameter untuk placeholder
+ * @returns {Promise<Object>} Hasil mentah dari driver
+ */
+export async function execute(sql, params = []) {
+  const [result] = await pool.execute(sql, params);
+  return result;
+}
+
+/**
+ * Eksekusi query pada koneksi tertentu (dipakai di dalam transaksi)
+ * @param {Object} connection - Koneksi mysql2 dari withTransaction
+ * @param {string} sql - Query SQL
+ * @param {Array} params - Parameter untuk placeholder
+ * @returns {Promise<Array>} Hasil query
+ */
+export async function queryOn(connection, sql, params = []) {
+  const [rows] = await connection.execute(sql, params);
+  return rows;
+}
+
+/**
+ * Eksekusi query pada koneksi tertentu dan kembalikan hasil mentah
+ * @param {Object} connection - Koneksi mysql2 dari withTransaction
+ * @param {string} sql - Query SQL
+ * @param {Array} params - Parameter untuk placeholder
+ * @returns {Promise<Object>} Hasil mentah dari driver
+ */
+export async function executeOn(connection, sql, params = []) {
+  const [result] = await connection.execute(sql, params);
+  return result;
+}
+
+/**
  * Eksekusi query dan kembalikan hanya baris pertama
  * @param {string} sql - Query SQL
  * @param {Array} params - Parameter untuk placeholder

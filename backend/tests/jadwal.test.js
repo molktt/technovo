@@ -92,6 +92,7 @@ describe('Jadwal Live Route Schemas', () => {
     const { z } = await import('zod');
 
     const schema = z.object({
+      id_host: z.number().int().positive(),
       id_platform: z.number().int().positive(),
       judul: z.string().min(1).max(150),
       tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -100,6 +101,7 @@ describe('Jadwal Live Route Schemas', () => {
     });
 
     const valid = schema.safeParse({
+      id_host: 2,
       id_platform: 1,
       judul: 'Live Shopping Spesial',
       tanggal: '2024-01-15',
@@ -114,6 +116,7 @@ describe('Jadwal Live Route Schemas', () => {
     const { z } = await import('zod');
 
     const schema = z.object({
+      id_host: z.number().int().positive(),
       id_platform: z.number().int().positive(),
       judul: z.string().min(1, 'Judul wajib diisi').max(150),
       tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -136,6 +139,7 @@ describe('Jadwal Live Route Schemas', () => {
     const { z } = await import('zod');
 
     const schema = z.object({
+      id_host: z.number().int().positive(),
       id_platform: z.number().int().positive(),
       judul: z.string().min(1).max(150),
       tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

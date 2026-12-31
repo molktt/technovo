@@ -24,8 +24,12 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { HttpError } from '../utils/httpError.js';
 import { query, queryOne } from '../config/db.js';
 import { paginationMeta, parsePagination, sendSuccess, sendCreated } from '../utils/pagination.js';
+import ExcelJS from 'exceljs';
+import multer from 'multer';
 
 const router = Router();
+
+const produkUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, cb) => file.originalname.toLowerCase().endsWith('.xlsx') ? cb(null, true) : cb(new Error('Hanya file .xlsx yang diizinkan')) });
 
 // ============================================
 // KONFIGURASI BONUS (hanya leader)
@@ -356,20 +360,101 @@ router.use('/platform', authenticate, authorize('leader', 'admin_operasional'), 
   },
 }));
 
+// Template and bulk import produk
+router.get('/produk/template', authenticate, authorize('leader', 'admin_operasional'), asyncHandler(async (req, res) => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Produk');
+  sheet.columns = [
+    { header: 'kode_sku', key: 'kode_sku', width: 22 }, { header: 'nama_produk', key: 'nama_produk', width: 32 },
+    { header: 'nama_kategori', key: 'nama_kategori', width: 22 }, { header: 'nama_kondisi', key: 'nama_kondisi', width: 22 },
+    { header: 'harga_jual', key: 'harga_jual', width: 16 }, { header: 'stok', key: 'stok', width: 12 },
+    { header: 'stok_minimum', key: 'stok_minimum', width: 16 }, { header: 'status', key: 'status', width: 14 },
+  ];
+  sheet.addRow({ kode_sku: 'SKU-001', nama_produk: 'Contoh produk', nama_kategori: 'Laptop', nama_kondisi: 'BARU', harga_jual: 1500000, stok: 10, stok_minimum: 5, status: 'aktif' });
+  sheet.getRow(1).font = { bold: true };
+  const buffer = await workbook.xlsx.writeBuffer();
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="template_produk.xlsx"');
+  res.send(Buffer.from(buffer));
+}));
+
+router.post('/produk/import', authenticate, authorize('leader', 'admin_operasional'), produkUpload.single('file'), asyncHandler(async (req, res) => {
+  if (!req.file) throw HttpError.badRequest('File wajib diupload');
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(req.file.buffer);
+  const sheet = workbook.worksheets[0];
+  if (!sheet || sheet.rowCount < 2) throw HttpError.badRequest('File tidak memiliki baris produk');
+  const headers = new Map();
+  sheet.getRow(1).eachCell((cell, column) => headers.set(String(cell.text || '').trim().toLowerCase(), column));
+  const required = ['kode_sku', 'nama_produk', 'nama_kategori', 'nama_kondisi', 'harga_jual'];
+  const missing = required.filter(header => !headers.has(header));
+  if (missing.length) throw HttpError.badRequest(`Kolom wajib tidak ditemukan: ${missing.join(', ')}`);
+  const errors = [];
+  let baris_berhasil = 0;
+  let total_baris = 0;
+  const seen = new Set();
+  const value = (row, key) => row.getCell(headers.get(key)).value;
+  const clean = (v) => v && typeof v === 'object' && 'text' in v ? v.text : v;
+  for (let index = 2; index <= sheet.rowCount; index += 1) {
+    const row = sheet.getRow(index);
+    const vals = Object.fromEntries([...headers].map(([key]) => [key, clean(value(row, key))]));
+    if (Object.values(vals).every(v => v == null || String(v).trim() === '')) continue;
+    total_baris += 1;
+    const fail = message => errors.push({ baris: index, error: message });
+    const sku = String(vals.kode_sku || '').trim();
+    const nama = String(vals.nama_produk || '').trim();
+    const kategori = String(vals.nama_kategori || '').trim();
+    const kondisi = String(vals.nama_kondisi || '').trim();
+    const harga = Number(vals.harga_jual);
+    const stok = vals.stok == null || vals.stok === '' ? 0 : Number(vals.stok);
+    const stokMinimum = vals.stok_minimum == null || vals.stok_minimum === '' ? 5 : Number(vals.stok_minimum);
+    const status = String(vals.status || 'aktif').trim().toLowerCase();
+    if (!sku || sku.length > 30 || !nama || nama.length > 150 || !kategori || !kondisi) { fail('SKU, nama, kategori, dan kondisi wajib diisi (SKU maks. 30, nama maks. 150 karakter)'); continue; }
+    if (!Number.isFinite(harga) || harga <= 0 || !Number.isInteger(stok) || stok < 0 || !Number.isInteger(stokMinimum) || stokMinimum < 0 || !['aktif', 'nonaktif'].includes(status)) { fail('Harga harus positif; stok dan stok minimum harus bilangan bulat ≥ 0; status aktif/nonaktif'); continue; }
+    const normalizedSku = sku.toLowerCase();
+    if (seen.has(normalizedSku)) { fail('SKU duplikat di dalam file'); continue; }
+    seen.add(normalizedSku);
+    const [existing] = await query('SELECT id_produk FROM produk WHERE kode_sku = ?', [sku]);
+    if (existing) { fail('SKU sudah digunakan'); continue; }
+    const cat = await queryOne('SELECT id_kategori FROM kategori_produk WHERE LOWER(nama_kategori) = LOWER(?)', [kategori]);
+    const cond = await queryOne('SELECT id_kondisi FROM kondisi_produk WHERE LOWER(nama_kondisi) = LOWER(?)', [kondisi]);
+    if (!cat || !cond) { fail(!cat && !cond ? 'Kategori dan kondisi tidak ditemukan' : !cat ? 'Kategori tidak ditemukan' : 'Kondisi tidak ditemukan'); continue; }
+    const result = await query('INSERT INTO produk (kode_sku, nama_produk, id_kategori, id_kondisi, harga_jual, stok, stok_minimum, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [sku, nama, cat.id_kategori, cond.id_kondisi, harga, stok, stokMinimum, status]);
+    if (stok > 0) await query("INSERT INTO riwayat_stok (id_produk, id_user, tipe, jumlah, stok_sebelum, stok_sesudah, keterangan) VALUES (?, ?, 'masuk', ?, 0, ?, 'Stok awal dari import produk')", [result.insertId, req.user.id_user, stok, stok]);
+    baris_berhasil += 1;
+  }
+  const baris_gagal = errors.length;
+  res.status(baris_berhasil > 0 ? 201 : 422).json({ data: { total_baris, baris_berhasil, baris_gagal, status: baris_gagal ? (baris_berhasil ? 'sebagian' : 'gagal') : 'berhasil' }, errors });
+}));
+
+export async function hasProductHistory(id, runQuery = query) {
+  const references = [
+    ['riwayat_stok', 'id_produk'],
+    ['detail_pesanan', 'id_produk'],
+    ['detail_produk_live', 'produk_id'],
+  ];
+  for (const [table, field] of references) {
+    const rows = await runQuery(`SELECT 1 AS used FROM ${table} WHERE ${field} = ? LIMIT 1`, [id]);
+    if (rows.length > 0) return true;
+  }
+  return false;
+}
+
 // Produk - baca/tulis leader & admin, hapus hanya leader
 // Read
 router.use('/produk', authenticate, authorize('leader', 'admin_operasional', 'host'), createCrudRouter({
   table: 'produk',
   idField: 'id_produk',
   moduleName: 'Produk',
-  readColumns: `p.id_produk, p.kode_sku, p.nama_produk, p.id_kategori, p.id_kondisi,
-                p.harga_jual, p.stok, p.stok_minimum, p.status,
-                k.nama_kategori, ko.nama_kondisi`,
-  searchFields: ['p.nama_produk', 'p.kode_sku'],
+  readColumns: `produk.id_produk, produk.kode_sku, produk.nama_produk, produk.id_kategori, produk.id_kondisi,
+                produk.harga_jual, produk.stok, produk.stok_minimum, produk.status,
+                (SELECT kategori_produk.nama_kategori FROM kategori_produk WHERE kategori_produk.id_kategori = produk.id_kategori) AS nama_kategori,
+                (SELECT kondisi_produk.nama_kondisi FROM kondisi_produk WHERE kondisi_produk.id_kondisi = produk.id_kondisi) AS nama_kondisi`,
+  searchFields: ['produk.nama_produk', 'produk.kode_sku'],
   filterFields: {
-    id_kategori: { type: 'exact', column: 'p.id_kategori' },
-    id_kondisi: { type: 'exact', column: 'p.id_kondisi' },
-    status: { type: 'enum', column: 'p.status' },
+    id_kategori: { type: 'exact', column: 'produk.id_kategori' },
+    id_kondisi: { type: 'exact', column: 'produk.id_kondisi' },
+    status: { type: 'enum', column: 'produk.status' },
   },
   methods: ['list', 'detail'],
 }));
@@ -379,14 +464,15 @@ router.use('/produk', authenticate, authorize('leader', 'admin_operasional'), cr
   table: 'produk',
   idField: 'id_produk',
   moduleName: 'Produk',
-  readColumns: `p.id_produk, p.kode_sku, p.nama_produk, p.id_kategori, p.id_kondisi,
-                p.harga_jual, p.stok, p.stok_minimum, p.status,
-                k.nama_kategori, ko.nama_kondisi`,
-  searchFields: ['p.nama_produk', 'p.kode_sku'],
+  readColumns: `produk.id_produk, produk.kode_sku, produk.nama_produk, produk.id_kategori, produk.id_kondisi,
+                produk.harga_jual, produk.stok, produk.stok_minimum, produk.status,
+                (SELECT kategori_produk.nama_kategori FROM kategori_produk WHERE kategori_produk.id_kategori = produk.id_kategori) AS nama_kategori,
+                (SELECT kondisi_produk.nama_kondisi FROM kondisi_produk WHERE kondisi_produk.id_kondisi = produk.id_kondisi) AS nama_kondisi`,
+  searchFields: ['produk.nama_produk', 'produk.kode_sku'],
   filterFields: {
-    id_kategori: { type: 'exact', column: 'p.id_kategori' },
-    id_kondisi: { type: 'exact', column: 'p.id_kondisi' },
-    status: { type: 'enum', column: 'p.status' },
+    id_kategori: { type: 'exact', column: 'produk.id_kategori' },
+    id_kondisi: { type: 'exact', column: 'produk.id_kondisi' },
+    status: { type: 'enum', column: 'produk.status' },
   },
   validateCreate: createProdukSchema,
   validateUpdate: updateProdukSchema,
@@ -418,9 +504,9 @@ router.delete('/produk/:id_produk', authenticate, authorize('leader'), asyncHand
   const existing = await queryOne('SELECT id_produk FROM produk WHERE id_produk = ?', [id]);
   if (!existing) throw HttpError.notFound('Produk');
 
-  const [detail] = await query(`SELECT SUM(qty) as total_qty FROM detail_pesanan WHERE id_produk = ?`, [id]);
-  if (detail.total_qty > 0) {
-    throw HttpError.conflict(`Produk sudah terjual ${detail.total_qty} unit`, { total_terjual: detail.total_qty });
+  if (await hasProductHistory(id)) {
+    await query("UPDATE produk SET status = 'nonaktif' WHERE id_produk = ?", [id]);
+    return res.json({ data: { message: 'Produk sudah memiliki riwayat, sehingga dinonaktifkan, bukan dihapus', status: 'nonaktif' } });
   }
 
   await query('DELETE FROM produk WHERE id_produk = ?', [id]);
@@ -431,3 +517,4 @@ router.delete('/produk/:id_produk', authenticate, authorize('leader'), asyncHand
 router.use('/bonus-config', authenticate, authorize('leader'), bonusConfigRouter);
 
 export default router;
+

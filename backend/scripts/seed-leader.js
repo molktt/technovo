@@ -14,7 +14,7 @@ const args = process.argv.slice(2);
 if (args.length < 3) {
   console.log('Usage: node seed-leader.js "Nama Lengkap" email@contoh.com password');
   console.log('');
-  console.log('Contoh: node seed-leader.js "Budi Santoso" budi@technovo.id rahasia123');
+  console.log('Contoh: node seed-leader.js "Nama Leader" email@domain-anda password-anda');
   process.exit(1);
 }
 

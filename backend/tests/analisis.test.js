@@ -10,12 +10,18 @@ import {
   tentukanSegmen,
   hitungRFM,
   ringkasSegmen,
+  ringkasSegmenDariBaris,
+  formatTanggal,
+  parseTanggal,
+  DAFTAR_SEGMEN,
 } from '../src/services/analisis/rfm.js';
 import {
   generateKandidat,
   hitungSupport,
   apriori,
+  flattenFrequentItemsets,
 } from '../src/services/analisis/apriori.js';
+import { segmenEfektifAturan } from '../src/services/analisis/analisis.service.js';
 
 describe('Preprocessing', () => {
   describe('bersihkanTransaksi()', () => {
@@ -213,6 +219,99 @@ describe('RFM', () => {
       assert.strictEqual(ringkasan['New Customers'].jumlah_pelanggan, 1);
       assert.strictEqual(ringkasan['New Customers'].persentase, 33.33);
     });
+
+    it('harus menyertakan seluruh segmen walau kosong', () => {
+      const ringkasan = ringkasSegmen([]);
+
+      assert.strictEqual(Object.keys(ringkasan).length, DAFTAR_SEGMEN.length);
+      for (const nama of DAFTAR_SEGMEN) {
+        assert.strictEqual(ringkasan[nama].jumlah_pelanggan, 0);
+        assert.strictEqual(ringkasan[nama].persentase, 0);
+        assert.strictEqual(ringkasan[nama].total_transaksi, 0);
+      }
+    });
+  });
+
+  describe('ringkasSegmenDariBaris()', () => {
+    it('harus menyusun ringkasan dari baris agregat database', () => {
+      const ringkasan = ringkasSegmenDariBaris([
+        {
+          segmen: 'Champions',
+          jumlah_pelanggan: 3,
+          rata_recency: 4.4,
+          rata_frequency: 8.5,
+          rata_monetary: 9000000,
+          total_transaksi: 25,
+        },
+        {
+          segmen: 'At Risk',
+          jumlah_pelanggan: 1,
+          rata_recency: 30,
+          rata_frequency: 3,
+          rata_monetary: 1500000,
+          total_transaksi: 3,
+        },
+      ]);
+
+      assert.strictEqual(ringkasan.Champions.jumlah_pelanggan, 3);
+      assert.strictEqual(ringkasan.Champions.persentase, 75);
+      assert.strictEqual(ringkasan.Champions.rata_recency, 4);
+      assert.strictEqual(ringkasan.Champions.rata_frequency, 8.5);
+      assert.strictEqual(ringkasan.Champions.rata_monetary, 9000000);
+      assert.strictEqual(ringkasan.Champions.total_transaksi, 25);
+      assert.strictEqual(ringkasan['At Risk'].persentase, 25);
+    });
+
+    it('harus menghasilkan bentuk yang sama dengan ringkasSegmen()', () => {
+      const pelanggan = [
+        { id_pelanggan: 1, recency: 5, frequency: 10, monetary: 10000000, segmen: 'Champions' },
+        { id_pelanggan: 2, recency: 5, frequency: 10, monetary: 10000000, segmen: 'Champions' },
+        { id_pelanggan: 3, recency: 15, frequency: 1, monetary: 500000, segmen: 'New Customers' },
+      ];
+
+      const dariPelanggan = ringkasSegmen(pelanggan);
+      const dariBaris = ringkasSegmenDariBaris([
+        { segmen: 'Champions', jumlah_pelanggan: 2, rata_recency: 5, rata_frequency: 10, rata_monetary: 10000000, total_transaksi: 20 },
+        { segmen: 'New Customers', jumlah_pelanggan: 1, rata_recency: 15, rata_frequency: 1, rata_monetary: 500000, total_transaksi: 1 },
+      ]);
+
+      assert.deepStrictEqual(dariBaris, dariPelanggan);
+    });
+  });
+
+  describe('formatTanggal() dan parseTanggal()', () => {
+    it('harus memakai waktu lokal, bukan UTC', () => {
+      const tanggal = new Date(2024, 0, 25, 23, 30);
+      assert.strictEqual(formatTanggal(tanggal), '2024-01-25');
+      assert.strictEqual(formatTanggal(new Date(2024, 0, 25, 0, 30)), '2024-01-25');
+    });
+
+    it('harus mengurai string YYYY-MM-DD ke tengah malam lokal', () => {
+      const parsed = parseTanggal('2024-01-25');
+      assert.strictEqual(parsed.getFullYear(), 2024);
+      assert.strictEqual(parsed.getMonth(), 0);
+      assert.strictEqual(parsed.getDate(), 25);
+      assert.strictEqual(parsed.getHours(), 0);
+    });
+
+    it('harus mengabaikan jam pada tanggal dari database', () => {
+      const parsed = parseTanggal('2024-01-25 14:30:00');
+      assert.strictEqual(parsed.getDate(), 25);
+      assert.strictEqual(parsed.getHours(), 0);
+    });
+  });
+
+  describe('hitungRFM() dengan tanggal acuan', () => {
+    it('harus menghitung recency dalam hari penuh dari tanggal acuan', () => {
+      const transaksi = [
+        { id_pelanggan: 1, id_pesanan: 1, tanggal: '2024-01-15', total_harga: 500000, items: [1] },
+      ];
+
+      const result = hitungRFM(transaksi, '2024-01-25');
+      const p1 = result.pelanggan.find(p => p.id_pelanggan === 1);
+
+      assert.strictEqual(p1.recency, 10);
+    });
   });
 });
 
@@ -274,11 +373,11 @@ describe('Apriori', () => {
   describe('apriori()', () => {
     it('harus generate rules dari transaksi', () => {
       const transaksi = [
-        { id_pesanan: 1, items: [1, 2, 3] },
+        { id_pesanan: 1, items: [1, 2] },
         { id_pesanan: 2, items: [1, 2] },
-        { id_pesanan: 3, items: [2, 3] },
-        { id_pesanan: 4, items: [1, 3] },
-        { id_pesanan: 5, items: [1, 2, 3] },
+        { id_pesanan: 3, items: [1, 2] },
+        { id_pesanan: 4, items: [1] },
+        { id_pesanan: 5, items: [3] },
       ];
 
       const result = apriori(transaksi, {
@@ -289,6 +388,11 @@ describe('Apriori', () => {
 
       assert.ok(result.rules.length > 0);
       assert.ok(result.stats.totalTransactions, 5);
+
+      // Hanya aturan dengan lift di atas 1 yang disimpan
+      for (const rule of result.rules) {
+        assert.ok(rule.lift > 1, `Aturan dengan lift ${rule.lift} tidak boleh disimpan`);
+      }
     });
 
     it('harus hitung support, confidence, dan lift dengan benar', () => {
@@ -297,7 +401,7 @@ describe('Apriori', () => {
         { id_pesanan: 2, items: [1, 2] },
         { id_pesanan: 3, items: [1, 2] },
         { id_pesanan: 4, items: [1] },
-        { id_pesanan: 5, items: [2] },
+        { id_pesanan: 5, items: [3] },
       ];
 
       const result = apriori(transaksi, {
@@ -307,15 +411,15 @@ describe('Apriori', () => {
       });
 
       // {1} -> {2}: support = 3/5 = 0.6, confidence = 3/4 = 0.75
+      // support(consequent) = 3/5 = 0.6, lift = 0.75 / 0.6 = 1.25
       const rule12 = result.rules.find(r =>
         r.antecedent.includes(1) && r.consequent.includes(2)
       );
 
-      if (rule12) {
-        assert.strictEqual(rule12.support, 0.6);
-        assert.strictEqual(rule12.confidence, 0.75);
-        assert.ok(rule12.lift > 0);
-      }
+      assert.ok(rule12, 'Aturan {1} -> {2} harus dihasilkan');
+      assert.strictEqual(rule12.support, 0.6);
+      assert.strictEqual(rule12.confidence, 0.75);
+      assert.ok(Math.abs(rule12.lift - 1.25) < 1e-9);
     });
 
     it('tidak generate rules dari satu transaksi', () => {
@@ -407,5 +511,80 @@ describe('Segmen combinations', () => {
       assert.strictEqual(hasil, tc.expected,
         `R=${tc.r},F=${tc.f},M=${tc.m},freq=${tc.freq} harus ${tc.expected}`);
     }
+  });
+});
+
+describe('Frequent Itemset', () => {
+  describe('flattenFrequentItemsets()', () => {
+    const peta = new Map([
+      [1, [
+        { itemset: new Set([1]), support: 0.5, count: 5 },
+        { itemset: new Set([2]), support: 0.4, count: 4 },
+      ]],
+      [2, [
+        { itemset: new Set([1, 2]), support: 0.3, count: 3 },
+      ]],
+    ]);
+
+    it('harus memipihkan seluruh level frequent itemset', () => {
+      const hasil = flattenFrequentItemsets(peta);
+      assert.strictEqual(hasil.length, 3);
+      assert.strictEqual(hasil[0].level, 1);
+      assert.deepStrictEqual(hasil[0].itemset, [1]);
+    });
+
+    it('harus menyaring itemset di bawah ukuran minimum', () => {
+      const hasil = flattenFrequentItemsets(peta, 2);
+      assert.strictEqual(hasil.length, 1);
+      assert.strictEqual(hasil[0].level, 2);
+      assert.deepStrictEqual(hasil[0].itemset, [1, 2]);
+      assert.strictEqual(hasil[0].count, 3);
+    });
+
+    it('harus toleransi peta kosong', () => {
+      assert.deepStrictEqual(flattenFrequentItemsets(new Map()), []);
+      assert.deepStrictEqual(flattenFrequentItemsets(null), []);
+    });
+  });
+
+  describe('apriori()', () => {
+    it('harus menghasilkan frequent itemset sesuai minimum support', () => {
+      const transaksi = [
+        { id_pesanan: 1, items: [1, 2] },
+        { id_pesanan: 2, items: [1, 2] },
+        { id_pesanan: 3, items: [1, 3] },
+        { id_pesanan: 4, items: [1] },
+      ];
+
+      const hasil = apriori(transaksi, { minSupport: 0.5, minConfidence: 0.5, minCount: 2 });
+      const daftar = flattenFrequentItemsets(hasil.frequentItemsets, 2);
+
+      // Hanya {1,2} yang muncul pada 2 dari 4 transaksi
+      assert.strictEqual(daftar.length, 1);
+      assert.deepStrictEqual(daftar[0].itemset, [1, 2]);
+      assert.strictEqual(daftar[0].support, 0.5);
+    });
+
+    it('harus tidak menghasilkan kandidat duplikat', () => {
+      const level1 = [new Set([1]), new Set([2]), new Set([3])];
+      const kandidat = generateKandidat(level1, 2);
+      const kunci = kandidat.map(k => Array.from(k).sort((a, b) => a - b).join('|'));
+      assert.strictEqual(new Set(kunci).size, kunci.length);
+    });
+  });
+});
+
+describe('Aturan asosiasi global', () => {
+  describe('segmenEfektifAturan()', () => {
+    it('harus memakai aturan global bila segmen tidak diminta', () => {
+      assert.strictEqual(segmenEfektifAturan(null), 'Semua');
+      assert.strictEqual(segmenEfektifAturan(undefined), 'Semua');
+      assert.strictEqual(segmenEfektifAturan(''), 'Semua');
+    });
+
+    it('harus memakai segmen yang diminta secara eksplisit', () => {
+      assert.strictEqual(segmenEfektifAturan('Champions'), 'Champions');
+      assert.strictEqual(segmenEfektifAturan('At Risk'), 'At Risk');
+    });
   });
 });

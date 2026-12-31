@@ -1,455 +1,215 @@
-// Service import - operasi database untuk import
+// Service import - pemrosesan pesanan, laporan live, dan jadwal dari spreadsheet.
 import { query, queryOne, withTransaction } from '../config/db.js';
 import { HttpError } from '../utils/httpError.js';
-import {
-  bacaWorkbook,
-  barisKeObjek,
-  siapkanPesanan,
-  siapkanLaporanLive,
-} from './import.parser.js';
-import { buatJadwal, buatLaporan } from './laporanLive.service.js';
+import { bacaWorkbook, barisKeObjek, siapkanPesanan, siapkanLaporanLive, siapkanJadwalLive } from './import.parser.js';
+import { buatJadwal } from './laporanLive.service.js';
+import { ubahStok } from './stok.service.js';
+import { hitungDanSimpanBonus } from './bonus.service.js';
 
-/**
- * Cari atau buat pelanggan berdasarkan no_hp atau nama
- * @param {Object} connection - Koneksi transaksi
- * @param {string} nama - Nama pelanggan
- * @param {string|null} noHp - Nomor HP
- * @returns {Promise<number>} ID pelanggan
- */
-async function cariBuatPelanggan(connection, nama, noHp) {
-  // Cari berdasarkan no_hp dulu
+async function cariBuatPelanggan(connection, nama, noHp, kota) {
   if (noHp) {
-    const [existingByHp] = await connection.execute(
-      'SELECT id_pelanggan FROM pelanggan WHERE no_hp = ?',
-      [noHp]
-    );
-    if (existingByHp.length > 0) {
-      return existingByHp[0].id_pelanggan;
-    }
+    const [byPhone] = await connection.execute('SELECT id_pelanggan FROM pelanggan WHERE no_hp = ?', [noHp]);
+    if (byPhone.length) return byPhone[0].id_pelanggan;
   }
-
-  // Cari berdasarkan nama
-  const [existingByNama] = await connection.execute(
-    'SELECT id_pelanggan FROM pelanggan WHERE nama = ?',
-    [nama]
-  );
-  if (existingByNama.length > 0) {
-    return existingByNama[0].id_pelanggan;
-  }
-
-  // Buat baru
-  const [result] = await connection.execute(
-    'INSERT INTO pelanggan (nama, no_hp) VALUES (?, ?)',
-    [nama, noHp]
-  );
-  return result.insertId;
+  const [byName] = await connection.execute('SELECT id_pelanggan FROM pelanggan WHERE nama = ?', [nama]);
+  if (byName.length) return byName[0].id_pelanggan;
+  const [created] = await connection.execute('INSERT INTO pelanggan (nama, no_hp, kota) VALUES (?, ?, ?)', [nama, noHp || null, kota || null]);
+  return created.insertId;
 }
 
-/**
- * Import pesanan dari file Excel
- * @param {Buffer} buffer - Buffer file Excel
- * @param {Object} options - Opsi import
- * @param {number} options.idUser - ID user yang import
- * @param {boolean} options.potongStok - Apakah potong stok
- * @returns {Promise<Object>}
- */
 export async function importPesanan(buffer, options = {}) {
-  const { idUser, potongStok = true } = options;
-
-  // Parse file
-  const parseResult = await bacaWorkbook(buffer, { jenis: 'pesanan' });
-  if (parseResult.errors.length > 0) {
-    return {
-      total_baris: 0,
-      baris_berhasil: 0,
-      baris_gagal: parseResult.errors.length,
-      errors: parseResult.errors.slice(0, 200),
-      status: 'gagal',
-    };
-  }
-
-  // Konversi baris ke objek
-  const barisData = parseResult.rows.map(row => barisKeObjek(parseResult.headers, row));
-
-  // Validasi data
-  const { data, errors } = siapkanPesanan(barisData);
-  if (errors.length > 0) {
-    return {
-      total_baris: barisData.length,
-      baris_berhasil: 0,
-      baris_gagal: errors.length,
-      errors: errors.slice(0, 200),
-      status: 'gagal',
-    };
-  }
-
-  // Group berdasarkan no_pesanan
-  const pesananMap = new Map();
-  for (const item of data) {
-    if (!pesananMap.has(item.no_pesanan)) {
-      pesananMap.set(item.no_pesanan, {
-        no_pesanan: item.no_pesanan,
-        tanggal_pesanan: item.tanggal_pesanan,
-        nama_pelanggan: item.nama_pelanggan,
-        nama_platform: item.nama_platform,
-        no_hp: item.no_hp,
-        kota: item.kota,
-        items: [],
-      });
-    }
-    pesananMap.get(item.no_pesanan).items.push({
-      kode_sku: item.kode_sku,
-      qty: item.qty,
-      harga_satuan: item.harga_satuan,
-    });
-  }
-
-  let barisBerhasil = 0;
-  let barisGagal = 0;
-  const allErrors = [];
-
-  // Proses setiap pesanan dalam transaksi sendiri
-  for (const [noPesanan, pesanan] of pesananMap) {
-    try {
-      await withTransaction(async (connection) => {
-        // Cek apakah no_pesanan sudah ada
-        const [existing] = await connection.execute(
-          'SELECT id_pesanan FROM pesanan WHERE no_pesanan = ?',
-          [noPesanan]
-        );
-
-        if (existing.length > 0) {
-          throw new Error(`Pesanan ${noPesanan} sudah ada`);
-        }
-
-        // Cari/buat platform
-        const [platformRows] = await connection.execute(
-          'SELECT id_platform FROM platform WHERE nama_platform = ? AND status = ?',
-          [pesanan.nama_platform, 'aktif']
-        );
-
-        if (platformRows.length === 0) {
-          throw new Error(`Platform "${pesanan.nama_platform}" tidak ditemukan`);
-        }
-        const idPlatform = platformRows[0].id_platform;
-
-        // Cari/buat pelanggan
-        const idPelanggan = await cariBuatPelanggan(connection, pesanan.nama_pelanggan, pesanan.no_hp);
-
-        // Insert pesanan
-        const [pesananResult] = await connection.execute(
-          `INSERT INTO pesanan (no_pesanan, id_pelanggan, id_platform, id_user, tanggal_pesanan, status)
-           VALUES (?, ?, ?, ?, ?, 'selesai')`,
-          [pesanan.no_pesanan, idPelanggan, idPlatform, idUser, pesanan.tanggal_pesanan]
-        );
-        const idPesanan = pesananResult.insertId;
-
-        // Insert detail dan potong stok
-        let totalItem = 0;
-        let totalHarga = 0;
-
-        for (const item of pesanan.items) {
-          // Cari produk
-          const [produkRows] = await connection.execute(
-            'SELECT id_produk, harga_jual, stok FROM produk WHERE kode_sku = ? AND status = ?',
-            [item.kode_sku, 'aktif']
-          );
-
-          if (produkRows.length === 0) {
-            throw new Error(`Produk "${item.kode_sku}" tidak ditemukan`);
-          }
-
-          const produk = produkRows[0];
-          const hargaSatuan = item.harga_satuan || Number(produk.harga_jual);
-
-          // Potong stok jika diminta
-          if (potongStok) {
-            if (produk.stok < item.qty) {
-              throw new Error(`Stok tidak cukup untuk ${item.kode_sku}`);
-            }
-            await connection.execute(
-              'UPDATE produk SET stok = stok - ? WHERE id_produk = ?',
-              [item.qty, produk.id_produk]
-            );
-          }
-
-          // Insert detail
-          const subtotal = hargaSatuan * item.qty;
-          await connection.execute(
-            `INSERT INTO detail_pesanan (id_pesanan, id_produk, qty, harga_satuan, subtotal)
-             VALUES (?, ?, ?, ?, ?)`,
-            [idPesanan, produk.id_produk, item.qty, hargaSatuan, subtotal]
-          );
-
-          totalItem += item.qty;
-          totalHarga += subtotal;
-        }
-
-        // Update total pesanan
-        await connection.execute(
-          'UPDATE pesanan SET total_item = ?, total_harga = ? WHERE id_pesanan = ?',
-          [totalItem, totalHarga, idPesanan]
-        );
-
-        // Hitung baris berhasil
-        barisBerhasil += pesanan.items.length;
-      });
-    } catch (error) {
-      barisGagal += pesanan.items.length;
-      allErrors.push({
-        baris: -1, // Tidak bisa tentukan baris
-        pesan: `Pesanan ${noPesanan}: ${error.message}`,
-      });
-    }
-  }
-
-  // Simpan riwayat import
-  const status = barisBerhasil > 0 && barisGagal > 0 ? 'sebagian' :
-                 barisBerhasil > 0 ? 'berhasil' : 'gagal';
-
-  await query(
-    `INSERT INTO riwayat_import (id_user, jenis_data, total_baris, baris_berhasil, baris_gagal, status)
-     VALUES (?, 'pesanan', ?, ?, ?, ?)`,
-    [idUser, data.length, barisBerhasil, barisGagal, status]
-  );
-
-  return {
-    total_baris: data.length,
-    baris_berhasil: barisBerhasil,
-    baris_gagal: barisGagal,
-    errors: allErrors.slice(0, 200),
-    status,
-  };
+  const parsed = await bacaWorkbook(buffer, { jenis: 'pesanan' });
+  if (parsed.errors.length) return { total_baris: 0, baris_berhasil: 0, baris_gagal: parsed.errors.length, errors: parsed.errors.slice(0, 200), status: 'gagal' };
+  const rows = parsed.rows.map(row => barisKeObjek(parsed.headers, row));
+  const { data, errors } = siapkanPesanan(rows);
+  if (errors.length) return { total_baris: rows.length, baris_berhasil: 0, baris_gagal: errors.length, errors: errors.slice(0, 200), status: 'gagal' };
+  return importPesananDariBaris(data, options);
 }
 
-/**
- * Import laporan live dari file Excel
- * @param {Buffer} buffer - Buffer file Excel
- * @param {Object} options - Opsi import
- * @param {number} options.idUser - ID user (host)
- * @param {number} options.idHost - ID host
- * @returns {Promise<Object>}
- */
+/** Menyimpan baris kanonik; dipakai oleh import template dan profil marketplace. */
+export async function importPesananDariBaris(data, options = {}) {
+  const { idUser, potongStok = true, status_awal = 'selesai', namaFile = null, gunakanHargaProdukJikaKosong = true, id_laporan_live = null } = options;
+  if (id_laporan_live && !(await queryOne('SELECT id_laporan FROM laporan_live WHERE id_laporan = ?', [id_laporan_live]))) throw HttpError.notFound('Sesi laporan live');
+  const grouped = new Map();
+  for (const row of data) {
+    if (!grouped.has(row.no_pesanan)) grouped.set(row.no_pesanan, { ...row, items: [] });
+    grouped.get(row.no_pesanan).items.push(row);
+  }
+  let successful = 0; let failed = 0; const errors = [];
+  for (const [orderNo, order] of grouped) {
+    try {
+      await withTransaction(async connection => {
+        const [existing] = await connection.execute('SELECT id_pesanan FROM pesanan WHERE no_pesanan = ?', [orderNo]);
+        if (existing.length) throw new Error(`Pesanan ${orderNo} sudah ada`);
+        const [platforms] = await connection.execute('SELECT id_platform FROM platform WHERE nama_platform = ? AND status = ?', [order.nama_platform, 'aktif']);
+        if (!platforms.length) throw new Error(`Platform "${order.nama_platform}" tidak ditemukan`);
+        const customerId = await cariBuatPelanggan(connection, order.nama_pelanggan, order.no_hp, order.kota);
+        const [inserted] = await connection.execute(
+          `INSERT INTO pesanan (no_pesanan, id_pelanggan, id_platform, id_user, id_laporan_live, tanggal_pesanan, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [orderNo, customerId, platforms[0].id_platform, idUser, id_laporan_live, order.tanggal_pesanan, status_awal]
+        );
+        let totalUnits = 0; let totalSales = 0;
+        for (const item of order.items) {
+          if (item.qty <= 0) continue;
+          const [products] = await connection.execute('SELECT id_produk, harga_jual FROM produk WHERE kode_sku = ? AND status = ?', [item.kode_sku, 'aktif']);
+          if (!products.length) throw new Error(`Produk "${item.kode_sku}" tidak ditemukan`);
+          const product = products[0];
+          const price = gunakanHargaProdukJikaKosong ? (item.harga_satuan || Number(product.harga_jual)) : Number(item.harga_satuan);
+          if (potongStok) await ubahStok({ id_produk: product.id_produk, id_user: idUser, tipe: 'keluar', jumlah: item.qty, keterangan: 'Pengurangan stok dari import pesanan', connection });
+          const subtotal = price * item.qty;
+          await connection.execute('INSERT INTO detail_pesanan (id_pesanan, id_produk, qty, harga_satuan, subtotal) VALUES (?, ?, ?, ?, ?)', [inserted.insertId, product.id_produk, item.qty, price, subtotal]);
+          totalUnits += item.qty; totalSales += subtotal;
+        }
+        await connection.execute('UPDATE pesanan SET total_item = ?, total_harga = ? WHERE id_pesanan = ?', [totalUnits, totalSales, inserted.insertId]);
+        if (status_awal === 'selesai' && id_laporan_live) await hitungDanSimpanBonus(id_laporan_live, connection);
+      });
+      successful += order.items.length;
+    } catch (error) {
+      failed += order.items.length;
+      errors.push({ baris: -1, pesan: `Pesanan ${orderNo}: ${error.message}` });
+    }
+  }
+  const status = successful && failed ? 'sebagian' : successful ? 'berhasil' : 'gagal';
+  await query(
+    `INSERT INTO riwayat_import (id_user, jenis_data, nama_file, total_baris, baris_berhasil, baris_gagal, status)
+     VALUES (?, 'pesanan', ?, ?, ?, ?, ?)`,
+    [idUser, namaFile, data.length, successful, failed, status]
+  );
+  return { total_baris: data.length, baris_berhasil: successful, baris_gagal: failed, errors: errors.slice(0, 200), status };
+}
+
+export async function tandaiPesananNonBonus(noPesanan) {
+  const existing = await queryOne('SELECT id_pesanan, id_laporan_live, status FROM pesanan WHERE no_pesanan = ?', [noPesanan]);
+  if (!existing || existing.status === 'dibatalkan') return false;
+  await withTransaction(async connection => {
+    await connection.execute("UPDATE pesanan SET status = 'dibatalkan' WHERE id_pesanan = ?", [existing.id_pesanan]);
+    if (existing.id_laporan_live) await hitungDanSimpanBonus(existing.id_laporan_live, connection);
+  });
+  return true;
+}
+
+export async function hubungkanPesananKeLaporanLive(noPesanan, idLaporanLive) {
+  if (!(await queryOne('SELECT id_laporan FROM laporan_live WHERE id_laporan = ?', [idLaporanLive]))) throw HttpError.notFound('Sesi laporan live');
+  return await withTransaction(async connection => {
+    const [orders] = await connection.execute('SELECT id_pesanan, id_laporan_live FROM pesanan WHERE no_pesanan = ? FOR UPDATE', [noPesanan]);
+    if (!orders.length) return false;
+    const previousId = orders[0].id_laporan_live;
+    if (previousId === idLaporanLive) return true;
+    await connection.execute('UPDATE pesanan SET id_laporan_live = ? WHERE id_pesanan = ?', [idLaporanLive, orders[0].id_pesanan]);
+    if (previousId) await hitungDanSimpanBonus(previousId, connection);
+    await hitungDanSimpanBonus(idLaporanLive, connection);
+    return true;
+  });
+}
+
 export async function importLaporanLive(buffer, options = {}) {
   const { idUser, idHost } = options;
-
-  // Parse file
-  const parseResult = await bacaWorkbook(buffer, { jenis: 'laporan-live' });
-  if (parseResult.errors.length > 0) {
-    return {
-      total_baris: 0,
-      baris_berhasil: 0,
-      baris_gagal: parseResult.errors.length,
-      errors: parseResult.errors.slice(0, 200),
-      status: 'gagal',
-    };
+  const parsed = await bacaWorkbook(buffer, { jenis: 'laporan-live' });
+  if (parsed.errors.length) return { total_baris: 0, baris_berhasil: 0, baris_gagal: parsed.errors.length, errors: parsed.errors.slice(0, 200), status: 'gagal' };
+  const rows = parsed.rows.map(row => barisKeObjek(parsed.headers, row));
+  const { data, errors: validationErrors } = siapkanLaporanLive(rows);
+  if (validationErrors.length) return { total_baris: rows.length, baris_berhasil: 0, baris_gagal: validationErrors.length, errors: validationErrors.slice(0, 200), status: 'gagal' };
+  const grouped = new Map();
+  for (const [index, row] of data.entries()) {
+    const key = [row.tanggal, row.jam_mulai, row.nama_platform].join('|');
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push({ ...row, nomorBaris: index + 2 });
   }
-
-  // Konversi baris ke objek
-  const barisData = parseResult.rows.map(row => barisKeObjek(parseResult.headers, row));
-
-  // Validasi data
-  const { data, errors } = siapkanLaporanLive(barisData);
-  if (errors.length > 0) {
-    return {
-      total_baris: barisData.length,
-      baris_berhasil: 0,
-      baris_gagal: errors.length,
-      errors: errors.slice(0, 200),
-      status: 'gagal',
-    };
-  }
-
-  let barisBerhasil = 0;
-  let barisGagal = 0;
-  const allErrors = [];
-
-  // Proses setiap baris dalam transaksi
-  for (let i = 0; i < data.length; i++) {
-    const row = data[i];
-    const nomorBaris = i + 2;
-
+  let successful = 0; let failed = 0; const allErrors = [];
+  for (const sessionRows of grouped.values()) {
+    const row = sessionRows[0]; const productRows = sessionRows.filter(item => item.nama_produk);
     try {
-      await withTransaction(async (connection) => {
-        // Cari platform
-        const [platformRows] = await connection.execute(
-          'SELECT id_platform FROM platform WHERE nama_platform = ? AND status = ? AND jenis IN (?, ?)',
-          [row.nama_platform, 'aktif', 'live', 'keduanya']
+      await withTransaction(async connection => {
+        for (const field of ['jam_selesai','judul','views','likes','comments','shares','peak_viewers','product_clicks','total_orders','produk_terjual','total_penjualan','catatan','kendala','catatan_performa']) {
+          if (sessionRows.some(item => String(item[field] ?? '') !== String(row[field] ?? ''))) throw new Error(`Nilai ${field} harus sama pada semua baris produk untuk satu sesi`);
+        }
+        const [platforms] = await connection.execute('SELECT id_platform FROM platform WHERE nama_platform = ? AND status = ? AND jenis IN (?, ?)', [row.nama_platform, 'aktif', 'live', 'keduanya']);
+        if (!platforms.length) throw new Error(`Platform "${row.nama_platform}" tidak ditemukan atau bukan platform live`);
+        if (!row.jam_selesai) throw new Error('jam_selesai wajib untuk import laporan');
+        const [conflicts] = await connection.execute(
+          `SELECT id_jadwal, judul FROM jadwal_live WHERE id_host = ? AND tanggal = ? AND status != 'dibatalkan'
+           AND jam_mulai != ? AND jam_selesai > ? AND jam_mulai < ?`,
+          [idHost, row.tanggal, row.jam_mulai, row.jam_mulai, row.jam_selesai]
         );
-
-        if (platformRows.length === 0) {
-          throw new Error(`Platform "${row.nama_platform}" tidak ditemukan atau bukan platform live`);
-        }
-        const idPlatform = platformRows[0].id_platform;
-
-        // Cek jam_selesai wajib untuk laporan langsung
-        if (!row.jam_selesai) {
-          throw new Error('jam_selesai wajib untuk import laporan');
-        }
-
-        // Cek bentrok
-        const [bentrok] = await connection.execute(
-          `SELECT id_jadwal, judul FROM jadwal_live
-           WHERE id_host = ? AND tanggal = ? AND status != 'dibatalkan'
-           HAVING NOT (jam_selesai <= ? OR jam_mulai >= ?)`,
-          [idHost, row.tanggal, row.jam_mulai, row.jam_selesai]
-        );
-
-        if (bentrok.length > 0) {
-          throw new Error(`Bentrok dengan jadwal "${bentrok[0].judul}"`);
-        }
-
-        // Cek apakah sudah ada laporan untuk jadwal yang sama
-        // Cari jadwal yang cocok
-        const [jadwalRows] = await connection.execute(
-          `SELECT j.id_jadwal, j.status,
-                  (SELECT COUNT(*) FROM laporan_live WHERE id_jadwal = j.id_jadwal) as ada_laporan
-           FROM jadwal_live j
-           WHERE j.id_host = ? AND j.tanggal = ? AND j.jam_mulai = ?`,
+        if (conflicts.length) throw new Error(`Bentrok dengan jadwal "${conflicts[0].judul}"`);
+        const [schedules] = await connection.execute(
+          `SELECT j.id_jadwal, j.id_platform, j.status, (SELECT COUNT(*) FROM laporan_live WHERE id_jadwal = j.id_jadwal) AS ada_laporan
+           FROM jadwal_live j WHERE j.id_host = ? AND j.tanggal = ? AND j.jam_mulai = ?`,
           [idHost, row.tanggal, row.jam_mulai]
         );
-
-        if (jadwalRows.length > 0 && jadwalRows[0].ada_laporan > 0) {
-          throw new Error('Sesi ini sudah memiliki laporan');
+        if (!schedules.length) throw new Error('Jadwal belum tersedia. Minta Leader membuat jadwal terlebih dahulu.');
+        if (schedules[0].id_platform !== platforms[0].id_platform) throw new Error('Platform pada file tidak cocok dengan platform jadwal');
+        if (schedules[0].ada_laporan) throw new Error('Sesi ini sudah memiliki laporan');
+        const idSchedule = schedules[0].id_jadwal;
+        const detail = [];
+        for (const item of productRows) {
+          const [products] = await connection.execute("SELECT id_produk FROM produk WHERE nama_produk = ? AND status = 'aktif'", [item.nama_produk]);
+          if (!products.length) throw new Error(`Produk "${item.nama_produk}" tidak ditemukan atau tidak aktif`);
+          detail.push({ ...item, produk_id: products[0].id_produk });
         }
-
-        let idJadwal;
-        if (jadwalRows.length > 0) {
-          idJadwal = jadwalRows[0].id_jadwal;
-          // Update status jadwal
-          await connection.execute(
-            "UPDATE jadwal_live SET status = 'selesai', jam_selesai = ? WHERE id_jadwal = ?",
-            [row.jam_selesai, idJadwal]
-          );
-        } else {
-          // Buat jadwal baru
-          const [jadwalResult] = await connection.execute(
-            `INSERT INTO jadwal_live (id_host, id_platform, judul, tanggal, jam_mulai, jam_selesai, status)
-             VALUES (?, ?, ?, ?, ?, ?, 'selesai')`,
-            [
-              idHost,
-              idPlatform,
-              row.judul || `Live ${row.tanggal} ${row.jam_mulai}`,
-              row.tanggal,
-              row.jam_mulai,
-              row.jam_selesai
-            ]
-          );
-          idJadwal = jadwalResult.insertId;
-        }
-
-        // Cek apakah sudah ada laporan
-        const [existingLaporan] = await connection.execute(
-          'SELECT id_laporan FROM laporan_live WHERE id_jadwal = ?',
-          [idJadwal]
+        const totalQty = detail.reduce((sum, item) => sum + item.qty_produk, 0);
+        const totalCents = detail.reduce((sum, item) => sum + Math.round(item.harga_jual_produk * 100) * item.qty_produk, 0);
+        if (totalQty !== row.produk_terjual) throw new Error('Jumlah qty produk tidak sama dengan total_produk sesi');
+        if (row.total_penjualan > 0 && totalCents !== Math.round(row.total_penjualan * 100)) throw new Error('Total harga rincian produk tidak sama dengan total_penjualan sesi');
+        const [report] = await connection.execute(
+          `INSERT INTO laporan_live (id_jadwal, views, likes, comments, shares, produk_terjual, total_penjualan, peak_viewers, product_clicks, total_orders, catatan, kendala, catatan_performa)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [idSchedule, row.views, row.likes, row.comments, row.shares, row.produk_terjual, row.total_penjualan, row.peak_viewers, row.product_clicks, row.total_orders, row.catatan, row.kendala, row.catatan_performa]
         );
-
-        if (existingLaporan.length > 0) {
-          // Update laporan
-          await connection.execute(
-            `UPDATE laporan_live SET views = ?, likes = ?, comments = ?, shares = ?,
-             produk_terjual = ?, total_penjualan = ?
-             WHERE id_jadwal = ?`,
-            [
-              row.views, row.likes, row.comments, row.shares,
-              row.produk_terjual, row.total_penjualan, idJadwal
-            ]
-          );
-        } else {
-          // Insert laporan
-          await connection.execute(
-            `INSERT INTO laporan_live (id_jadwal, views, likes, comments, shares, produk_terjual, total_penjualan)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-              idJadwal, row.views, row.likes, row.comments, row.shares,
-              row.produk_terjual, row.total_penjualan
-            ]
-          );
-        }
-
-        // Hitung bonus (panggil fungsi bonus service)
-        // Ini akan di-handle oleh buatLaporan yang sudah ada
-
-        barisBerhasil++;
+        for (const item of detail) await connection.execute(
+          'INSERT INTO detail_produk_live (laporan_live_id, produk_id, qty_terjual, harga_jual, subtotal) VALUES (?, ?, ?, ?, ?)',
+          [report.insertId, item.produk_id, item.qty_produk, item.harga_jual_produk, item.qty_produk * item.harga_jual_produk]
+        );
+        await connection.execute("UPDATE jadwal_live SET status = 'selesai', jam_selesai = ? WHERE id_jadwal = ?", [row.jam_selesai, idSchedule]);
+        await hitungDanSimpanBonus(report.insertId, connection);
       });
+      successful += sessionRows.length;
     } catch (error) {
-      barisGagal++;
-      allErrors.push({
-        baris: nomorBaris,
-        pesan: error.message,
-      });
+      failed += sessionRows.length;
+      sessionRows.forEach(item => allErrors.push({ baris: item.nomorBaris, pesan: error.message }));
     }
   }
-
-  // Simpan riwayat import
-  const status = barisBerhasil > 0 && barisGagal > 0 ? 'sebagian' :
-                 barisBerhasil > 0 ? 'berhasil' : 'gagal';
-
-  await query(
-    `INSERT INTO riwayat_import (id_user, jenis_data, total_baris, baris_berhasil, baris_gagal, status)
-     VALUES (?, 'laporan_live', ?, ?, ?, ?)`,
-    [idUser, data.length, barisBerhasil, barisGagal, status]
-  );
-
-  return {
-    total_baris: data.length,
-    baris_berhasil: barisBerhasil,
-    baris_gagal: barisGagal,
-    errors: allErrors.slice(0, 200),
-    status,
-  };
+  const status = successful && failed ? 'sebagian' : successful ? 'berhasil' : 'gagal';
+  await query(`INSERT INTO riwayat_import (id_user, jenis_data, nama_file, total_baris, baris_berhasil, baris_gagal, status) VALUES (?, 'laporan_live', ?, ?, ?, ?, ?)`, [idUser, options.namaFile || null, data.length, successful, failed, status]);
+  return { total_baris: data.length, baris_berhasil: successful, baris_gagal: failed, errors: allErrors.slice(0, 200), status };
 }
 
-/**
- * Ambil riwayat import
- * @param {number|null} userId - ID user (null untuk semua)
- * @param {Object} options - Opsi query
- * @returns {Promise<{data: Array, meta: Object}>}
- */
-export async function getRiwayatImport(userId = null, options = {}) {
-  const { page = 1, limit = 20 } = options;
-  const offset = (page - 1) * limit;
-
-  const conditions = ['1=1'];
-  const params = [];
-
-  if (userId) {
-    conditions.push('id_user = ?');
-    params.push(userId);
+export async function importJadwalLive(buffer, { idUser, namaFile } = {}) {
+  const parsed = await bacaWorkbook(buffer, { jenis: 'jadwal-live' });
+  if (parsed.errors.length) return { total_baris: 0, baris_berhasil: 0, baris_gagal: parsed.errors.length, errors: parsed.errors.slice(0, 200), status: 'gagal' };
+  const rows = parsed.rows.map(row => barisKeObjek(parsed.headers, row));
+  const { data, errors } = siapkanJadwalLive(rows);
+  if (errors.length) return { total_baris: rows.length, baris_berhasil: 0, baris_gagal: errors.length, errors: errors.slice(0, 200), status: 'gagal' };
+  let successful = 0; let failed = 0; const allErrors = [];
+  for (let i = 0; i < data.length; i += 1) {
+    const row = data[i];
+    try {
+      const hosts = await query("SELECT id_user FROM users WHERE nama = ? AND role = 'host' AND status = 'aktif'", [row.nama_host]);
+      if (hosts.length !== 1) throw new Error(hosts.length ? `Nama host "${row.nama_host}" tidak unik` : `Host "${row.nama_host}" tidak ditemukan atau tidak aktif`);
+      const platforms = await query("SELECT id_platform FROM platform WHERE nama_platform = ? AND status = 'aktif' AND jenis IN ('live', 'keduanya')", [row.nama_platform]);
+      if (platforms.length !== 1) throw new Error(platforms.length ? `Nama platform "${row.nama_platform}" tidak unik` : `Platform live "${row.nama_platform}" tidak ditemukan atau tidak aktif`);
+      await buatJadwal({ id_host: hosts[0].id_user, id_platform: platforms[0].id_platform, judul: row.judul, tanggal: row.tanggal, jam_mulai: row.jam_mulai, jam_selesai: row.jam_selesai });
+      successful += 1;
+    } catch (error) { failed += 1; allErrors.push({ baris: i + 2, pesan: error.message }); }
   }
+  const status = successful && failed ? 'sebagian' : successful ? 'berhasil' : 'gagal';
+  await query(`INSERT INTO riwayat_import (id_user, jenis_data, nama_file, total_baris, baris_berhasil, baris_gagal, status) VALUES (?, 'jadwal_live', ?, ?, ?, ?, ?)`, [idUser, namaFile || null, data.length, successful, failed, status]);
+  return { total_baris: data.length, baris_berhasil: successful, baris_gagal: failed, errors: allErrors.slice(0, 200), status };
+}
 
-  const whereClause = `WHERE ${conditions.join(' AND ')}`;
-
-  const [countResult] = await query(
-    `SELECT COUNT(*) as total FROM riwayat_import ${whereClause}`,
-    params
-  );
-  const total = countResult.total;
-
+export async function getRiwayatImport(userId = null, options = {}) {
+  const { page = 1, limit = 20 } = options; const offset = (page - 1) * limit;
+  const conditions = ['1=1']; const params = [];
+  if (userId) { conditions.push('r.id_user = ?'); params.push(userId); }
+  const where = `WHERE ${conditions.join(' AND ')}`;
+  const [count] = await query(`SELECT COUNT(*) AS total FROM riwayat_import r ${where}`, params);
   const data = await query(
-    `SELECT r.id_import, r.id_user, u.nama as nama_user, r.jenis_data,
-            r.total_baris, r.baris_berhasil, r.baris_gagal, r.status, r.created_at
-     FROM riwayat_import r
-     JOIN users u ON r.id_user = u.id_user
-     ${whereClause}
-     ORDER BY r.created_at DESC
-     LIMIT ? OFFSET ?`,
+    `SELECT r.id_import, r.id_user, u.nama AS nama_user, r.jenis_data, r.nama_file, r.total_baris, r.baris_berhasil, r.baris_gagal, r.status, r.created_at
+     FROM riwayat_import r JOIN users u ON r.id_user = u.id_user ${where} ORDER BY r.created_at DESC LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
-
-  return {
-    data,
-    meta: {
-      page,
-      limit,
-      total,
-      total_pages: Math.ceil(total / limit),
-    },
-  };
+  return { data, meta: { page, limit, total: count.total, total_pages: Math.ceil(count.total / limit) } };
 }
 
-export default {
-  importPesanan,
-  importLaporanLive,
-  getRiwayatImport,
-};
+export default { importPesanan, importPesananDariBaris, importLaporanLive, importJadwalLive, tandaiPesananNonBonus, hubungkanPesananKeLaporanLive, getRiwayatImport };

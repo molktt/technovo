@@ -18,6 +18,8 @@ export const ALIAS_KOLOM = {
   customer: 'nama_pelanggan',
   pelanggan: 'nama_pelanggan',
   nama_customer: 'nama_pelanggan',
+  host: 'nama_host',
+  nama_host: 'nama_host',
   platform: 'nama_platform',
   nama_platform: 'nama_platform',
   tanggal: 'tanggal_pesanan',
@@ -50,13 +52,31 @@ export const ALIAS_KOLOM = {
   komentar: 'comments',
   shares: 'shares',
   share: 'shares',
-  produk_terjual: 'produk_terjual',
+  nama_produk: 'nama_produk',
+  produk_live: 'nama_produk',
+  qty_produk: 'qty_produk',
+  qty_terjual: 'qty_produk',
+  jumlah_produk: 'qty_produk',
+  harga_jual: 'harga_jual_produk',
+  harga_produk: 'harga_jual_produk',
+  total_produk: 'produk_terjual',
   produk_terjual: 'produk_terjual',
   item_terjual: 'produk_terjual',
   total_penjualan: 'total_penjualan',
   penjualan: 'total_penjualan',
   revenue: 'total_penjualan',
   omzet: 'total_penjualan',
+  peak_viewers: 'peak_viewers',
+  peak_viewer: 'peak_viewers',
+  penonton_puncak: 'peak_viewers',
+  product_clicks: 'product_clicks',
+  klik_produk: 'product_clicks',
+  total_orders: 'total_orders',
+  total_pesanan: 'total_orders',
+  catatan: 'catatan',
+  evaluasi: 'catatan',
+  kendala: 'kendala',
+  catatan_performa: 'catatan_performa',
 };
 
 /**
@@ -65,6 +85,7 @@ export const ALIAS_KOLOM = {
 export const KOLOM_WAJIB = {
   pesanan: ['no_pesanan', 'tanggal_pesanan', 'nama_pelanggan', 'nama_platform', 'kode_sku', 'qty'],
   'laporan-live': ['tanggal', 'jam_mulai', 'nama_platform', 'views', 'likes', 'comments', 'shares', 'produk_terjual', 'total_penjualan'],
+  'jadwal-live': ['tanggal', 'jam_mulai', 'jam_selesai', 'nama_host', 'nama_platform', 'judul'],
 };
 
 /**
@@ -272,18 +293,20 @@ export async function bacaWorkbook(buffer, spec = {}) {
   const headers = [];
   const rows = [];
   let dataRowIndex = 0;
+  const jenis = spec.jenis || 'pesanan';
 
   // Baca header
   const headerRow = worksheet.getRow(1);
   for (let col = 1; col <= headerRow.actualCellCount; col++) {
     const cell = headerRow.getCell(col);
     const value = getCellValue(cell);
-    const normalized = normalisasiHeader(String(value || ''));
+    const rawHeader = String(value || '').toLowerCase().trim().replace(/[\s\-_]+/g, '_');
+    let normalized = normalisasiHeader(String(value || ''));
+    if (jenis !== 'pesanan' && rawHeader === 'tanggal') normalized = 'tanggal';
     headers.push(normalized);
   }
 
   // Validasi kolom wajib
-  const jenis = spec.jenis || 'pesanan';
   const wajib = KOLOM_WAJIB[jenis] || [];
   const kolomKurang = wajib.filter(kolom => !headers.includes(kolom));
 
@@ -485,6 +508,10 @@ export function siapkanLaporanLive(barisData) {
     const shares = parseAngka(row.shares);
     const produkTerjual = parseAngka(row.produk_terjual);
     const totalPenjualan = parseAngka(row.total_penjualan);
+    const qtyProduk = row.qty_produk === undefined || row.qty_produk === '' ? null : parseAngka(row.qty_produk);
+    const hargaJualProduk = row.harga_jual_produk === undefined || row.harga_jual_produk === '' ? null : parseAngka(row.harga_jual_produk);
+    const namaProduk = String(row.nama_produk || '').trim();
+    const hasProductDetail = Boolean(namaProduk || (qtyProduk != null && qtyProduk > 0) || hargaJualProduk != null);
 
     if (views === null || views < 0) {
       rowErrors.push('views harus angka non-negatif');
@@ -503,6 +530,23 @@ export function siapkanLaporanLive(barisData) {
     }
     if (totalPenjualan === null || totalPenjualan < 0) {
       rowErrors.push('total_penjualan harus angka non-negatif');
+    }
+    if (produkTerjual === 0 && totalPenjualan > 0) rowErrors.push('total_penjualan harus 0 jika tidak ada produk terjual');
+    if (produkTerjual > 0 && !hasProductDetail) rowErrors.push('Rincian produk wajib diisi jika ada penjualan');
+    if (hasProductDetail) {
+      if (!namaProduk) rowErrors.push('nama_produk wajib diisi untuk rincian produk');
+      if (qtyProduk === null || qtyProduk < 1 || !Number.isInteger(qtyProduk)) rowErrors.push('qty_produk harus bilangan bulat minimal 1');
+      if (hargaJualProduk === null || hargaJualProduk < 0) rowErrors.push('harga_jual harus angka non-negatif');
+    }
+    for (const [field, value] of [
+      ['peak_viewers', row.peak_viewers],
+      ['product_clicks', row.product_clicks],
+      ['total_orders', row.total_orders],
+    ]) {
+      if (value !== undefined && value !== null && value !== '') {
+        const parsed = parseAngka(value);
+        if (parsed === null || parsed < 0 || !Number.isInteger(parsed)) rowErrors.push(`${field} harus bilangan bulat non-negatif`);
+      }
     }
 
     // Validasi jam_selesai opsional
@@ -531,9 +575,47 @@ export function siapkanLaporanLive(barisData) {
       shares: Math.floor(shares || 0),
       produk_terjual: Math.floor(produkTerjual || 0),
       total_penjualan: totalPenjualan || 0,
+      peak_viewers: row.peak_viewers === undefined || row.peak_viewers === '' ? null : parseAngka(row.peak_viewers),
+      product_clicks: row.product_clicks === undefined || row.product_clicks === '' ? null : parseAngka(row.product_clicks),
+      total_orders: row.total_orders === undefined || row.total_orders === '' ? 0 : parseAngka(row.total_orders),
+      catatan: row.catatan ? String(row.catatan).trim() : null,
+      kendala: row.kendala ? String(row.kendala).trim() : null,
+      catatan_performa: row.catatan_performa ? String(row.catatan_performa).trim() : null,
+      nama_produk: hasProductDetail ? namaProduk : null,
+      qty_produk: hasProductDetail ? qtyProduk : null,
+      harga_jual_produk: hasProductDetail ? hargaJualProduk : null,
     });
   }
 
+  return { data, errors };
+}
+
+/** Validasi dan siapkan baris jadwal live dari Excel. */
+export function siapkanJadwalLive(barisData) {
+  const data = [];
+  const errors = [];
+  for (let i = 0; i < barisData.length; i += 1) {
+    const row = barisData[i];
+    const nomorBaris = i + 2;
+    const rowErrors = [];
+    const tanggal = parseTanggal(row.tanggal);
+    const jamMulai = parseJam(row.jam_mulai);
+    const jamSelesai = parseJam(row.jam_selesai);
+    const namaHost = String(row.nama_host || '').trim();
+    const namaPlatform = String(row.nama_platform || '').trim();
+    const judul = String(row.judul || '').trim();
+
+    if (!tanggal) rowErrors.push('tanggal tidak valid');
+    if (!jamMulai) rowErrors.push('jam_mulai tidak valid');
+    if (!jamSelesai) rowErrors.push('jam_selesai tidak valid');
+    if (jamMulai && jamSelesai && jamSelesai <= jamMulai) rowErrors.push('jam_selesai harus setelah jam_mulai');
+    if (!namaHost) rowErrors.push('nama_host wajib diisi');
+    if (!namaPlatform) rowErrors.push('nama_platform wajib diisi');
+    if (!judul || judul.length > 150) rowErrors.push('judul wajib diisi dan maksimal 150 karakter');
+
+    if (rowErrors.length) errors.push({ baris: nomorBaris, pesan: rowErrors.join('; ') });
+    else data.push({ tanggal, jam_mulai: jamMulai, jam_selesai: jamSelesai, nama_host: namaHost, nama_platform: namaPlatform, judul });
+  }
   return { data, errors };
 }
 
@@ -583,11 +665,13 @@ export async function buatTemplate(jenis) {
     // Header laporan live
     const headers = [
       'tanggal', 'jam_mulai', 'jam_selesai', 'nama_platform', 'judul',
-      'views', 'likes', 'comments', 'shares', 'produk_terjual', 'total_penjualan'
+      'views', 'likes', 'comments', 'shares', 'peak_viewers', 'product_clicks', 'total_orders',
+      'total_produk', 'total_penjualan', 'catatan', 'kendala', 'catatan_performa',
+      'nama_produk', 'qty_produk', 'harga_jual'
     ];
     const contoh = [
       '2024-01-01', '10:00', '12:00', 'Shopee', 'Flash Sale Laptop',
-      5000, 300, 150, 50, 25, 125000000
+      5000, 300, 150, 50, 2000, 500, 20, 25, 125000000, '', '', '', 'Laptop XYZ', 25, 5000000
     ];
 
     // Header row
@@ -597,6 +681,12 @@ export async function buatTemplate(jenis) {
     });
 
     // Contoh row
+    worksheet.addRow(contoh);
+  } else if (jenis === 'jadwal-live') {
+    const headers = ['tanggal', 'jam_mulai', 'jam_selesai', 'nama_host', 'nama_platform', 'judul'];
+    const contoh = ['2026-12-10', '10:00', '12:00', 'Nama Host', 'TikTok', 'Live Produk Unggulan'];
+    const headerRow = worksheet.addRow(headers);
+    headerRow.eachCell(cell => { cell.style = headerStyle; });
     worksheet.addRow(contoh);
   }
 

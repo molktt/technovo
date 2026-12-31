@@ -1,0 +1,13 @@
+import { parseAngka, parseMarketplaceDate } from '../normalize.js';
+
+export const shopeeHeaders = ['No. Pesanan','Status Pesanan','Status Pembatalan/ Pengembalian','No. Resi','Opsi Pengiriman','Antar ke counter/ pick-up','Pesanan Harus Dikirimkan Sebelum (Menghindari keterlambatan)','Waktu Pengiriman Diatur','Waktu Pesanan Dibuat','Waktu Pembayaran Dilakukan','Tipe Pesanan','Metode Pembayaran','SKU Induk','Nama Produk','Nomor Referensi SKU','Nama Variasi','Harga Awal','Harga Setelah Diskon','Jumlah','Returned quantity','Subtotal Pesanan','Total Diskon','Diskon Dari Penjual','Diskon Dari Shopee','Berat Produk','Jumlah Produk di Pesan','Total Berat','Voucher Ditanggung Penjual','Cashback Koin','Voucher Ditanggung Shopee','Paket Diskon','Paket Diskon (Diskon dari Shopee)','Paket Diskon (Diskon dari Penjual)','Potongan Koin Shopee','Diskon Kartu Kredit','Ongkos Kirim Dibayar oleh Pembeli','Estimasi Potongan Biaya Pengiriman','Ongkos Kirim Pengembalian Barang','Total Pembayaran','Perkiraan Ongkos Kirim','Catatan dari Pembeli','Catatan','Username (Pembeli)','Nama Penerima','No. Telepon','Alamat Pengiriman','Kota/Kabupaten','Provinsi','Waktu Pesanan Selesai'];
+const allowed = ['No. Pesanan','Status Pesanan','Status Pembatalan/ Pengembalian','Waktu Pesanan Dibuat','SKU Induk','Nomor Referensi SKU','Nama Produk','Nama Variasi','Harga Awal','Harga Setelah Diskon','Jumlah','Returned quantity','Username (Pembeli)','No. Telepon','Kota/Kabupaten','Waktu Pesanan Selesai'];
+
+export function parseShopeeRow(r, opts = {}) {
+  const returned = parseAngka(r['Returned quantity']) || 0;
+  const qty = (parseAngka(r['Jumlah']) || 0) - returned;
+  const price = opts.basis_harga === 'setelah_diskon' ? (parseAngka(r['Harga Setelah Diskon']) ?? parseAngka(r['Harga Awal'])) : parseAngka(r['Harga Awal']);
+  return { no_pesanan: String(r['No. Pesanan'] ?? '').trim(), tanggal_pesanan: parseMarketplaceDate(r['Waktu Pesanan Dibuat']), nama_pelanggan: String(r['Username (Pembeli)'] || '').trim(), nama_platform: 'Shopee', kode_sku: String(r['Nomor Referensi SKU'] || r['SKU Induk'] || '').trim(), qty, harga_satuan: price, no_hp: opts.gunakan_no_hp ? r['No. Telepon'] : null, kota: r['Kota/Kabupaten'] || null, status_marketplace: r['Status Pesanan'], jenis_retur: r['Status Pembatalan/ Pengembalian'] || (returned > 0 ? 'Retur' : null), waktu_selesai: r['Waktu Pesanan Selesai'], waktu_batal: null, nama_produk: r['Nama Produk'], variasi: r['Nama Variasi'] };
+}
+
+export default { id: 'shopee', label: 'Shopee', platform: 'Shopee', sheet: 'orders', headerRow: 1, headers: allowed, parseRow: parseShopeeRow };

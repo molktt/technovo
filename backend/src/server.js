@@ -28,6 +28,24 @@ async function start() {
     console.log('');
   });
 
+  // Tangani error pada server (mis. port sudah dipakai proses lain)
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error('');
+      console.error(`GAGAL: Port ${PORT} sudah dipakai proses lain.`);
+      console.error('Kemungkinan ada instance server lama yang masih berjalan.');
+      console.error('');
+      console.error('Perintah untuk menemukan dan menghentikan proses tersebut:');
+      console.error(`  netstat -ano | findstr :${PORT}`);
+      console.error('  taskkill /PID <PID> /F');
+      console.error('');
+      console.error('Atau jalankan server dengan port lain lewat .env (PORT=4002).');
+    } else {
+      console.error('Error pada server:', err.message);
+    }
+    process.exit(1);
+  });
+
   // Graceful shutdown
   const shutdown = async (signal) => {
     console.log(`\n${signal} diterima, menutup server...`);

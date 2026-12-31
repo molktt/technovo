@@ -3,6 +3,7 @@ import { withTransaction, query, queryOne } from '../config/db.js';
 import { ubahStok } from './stok.service.js';
 import { kirimNotifikasiLeaderAdmin } from './notifikasi.service.js';
 import { HttpError } from '../utils/httpError.js';
+import { hitungDanSimpanBonus } from './bonus.service.js';
 
 /**
  * Konstanta transisi status pesanan
@@ -90,6 +91,7 @@ export async function buatPesanan(params) {
     tanggal_pesanan,
     no_pesanan,
     items,
+    id_laporan_live = null,
     id_user,
     potongStok = true,
   } = params;
@@ -107,6 +109,13 @@ export async function buatPesanan(params) {
   const tanggal = tanggal_pesanan || new Date().toISOString().slice(0, 19).replace('T', ' ');
 
   const result = await withTransaction(async (connection) => {
+    if (id_laporan_live) {
+      const [laporanRows] = await connection.execute(
+        `SELECT id_laporan FROM laporan_live WHERE id_laporan = ? FOR UPDATE`,
+        [id_laporan_live]
+      );
+      if (!laporanRows.length) throw HttpError.notFound('Sesi laporan live');
+    }
     // 1. Validasi pelanggan ada
     const [pelangganRows] = await connection.execute(
       'SELECT id_pelanggan, nama FROM pelanggan WHERE id_pelanggan = ?',
@@ -194,9 +203,9 @@ export async function buatPesanan(params) {
 
     // 6. Insert pesanan
     const [insertResult] = await connection.execute(
-      `INSERT INTO pesanan (no_pesanan, id_pelanggan, id_platform, id_user, tanggal_pesanan, total_item, total_harga, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'baru')`,
-      [nomorPesanan, id_pelanggan, id_platform, id_user, tanggal, totalItem, totalHarga]
+      `INSERT INTO pesanan (no_pesanan, id_pelanggan, id_platform, id_user, id_laporan_live, tanggal_pesanan, total_item, total_harga, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'baru')`,
+      [nomorPesanan, id_pelanggan, id_platform, id_user, id_laporan_live, tanggal, totalItem, totalHarga]
     );
 
     const idPesanan = insertResult.insertId;
@@ -238,6 +247,7 @@ export async function buatPesanan(params) {
       total_item: totalItem,
       total_harga: totalHarga,
       status: 'baru',
+      id_laporan_live,
       items: detailPesanan,
     };
   });
@@ -269,7 +279,7 @@ export async function ubahStatusPesanan(params) {
   const result = await withTransaction(async (connection) => {
     // 1. Ambil data pesanan dengan kunci baris
     const [pesananRows] = await connection.execute(
-      `SELECT p.id_pesanan, p.no_pesanan, p.status, p.id_pelanggan, p.total_item,
+      `SELECT p.id_pesanan, p.no_pesanan, p.status, p.id_pelanggan, p.total_item, p.id_laporan_live,
               pl.nama as nama_pelanggan
        FROM pesanan p
        JOIN pelanggan pl ON p.id_pelanggan = pl.id_pelanggan
@@ -339,6 +349,10 @@ export async function ubahStatusPesanan(params) {
     };
   });
 
+  if (result.id_laporan_live) {
+    await hitungDanSimpanBonus(result.id_laporan_live);
+  }
+
   // 5. Kirim notifikasi jika pembatalan
   if (result.status_baru === 'dibatalkan') {
     const pesan = `Pesanan ${result.no_pesanan} dari ${result.nama_pelanggan} telah dibatalkan`;
@@ -371,9 +385,13 @@ export async function getDaftarPesanan(options = {}) {
 
   // Pencarian
   if (search) {
-    conditions.push('(p.no_pesanan LIKE ? OR pl.nama LIKE ?)');
+    conditions.push(`(p.no_pesanan LIKE ? OR pl.nama LIKE ? OR EXISTS (
+      SELECT 1 FROM detail_pesanan dp
+      JOIN produk pr ON dp.id_produk = pr.id_produk
+      WHERE dp.id_pesanan = p.id_pesanan AND pr.nama_produk LIKE ?
+    ))`);
     const searchTerm = `%${search}%`;
-    params.push(searchTerm, searchTerm);
+    params.push(searchTerm, searchTerm, searchTerm);
   }
 
   // Filter status
@@ -418,6 +436,10 @@ export async function getDaftarPesanan(options = {}) {
   // Data query
   const data = await query(
     `SELECT p.id_pesanan, p.no_pesanan, p.tanggal_pesanan, p.total_item, p.total_harga, p.status,
+            (SELECT GROUP_CONCAT(DISTINCT pr.nama_produk ORDER BY pr.nama_produk SEPARATOR ', ')
+             FROM detail_pesanan dp
+             JOIN produk pr ON dp.id_produk = pr.id_produk
+             WHERE dp.id_pesanan = p.id_pesanan) as nama_produk,
             p.id_pelanggan, pl.nama as nama_pelanggan,
             p.id_platform, plf.nama_platform,
             p.id_user, u.nama as nama_user,
@@ -451,6 +473,7 @@ export async function getDaftarPesanan(options = {}) {
 export async function getDetailPesanan(idPesanan) {
   const pesanan = await queryOne(
     `SELECT p.id_pesanan, p.no_pesanan, p.tanggal_pesanan, p.total_item, p.total_harga, p.status,
+            p.id_laporan_live, j.judul as judul_sesi_live, j.id_host, hu.nama as nama_host,
             p.id_pelanggan, pl.nama as nama_pelanggan, pl.no_hp as hp_pelanggan, pl.email as email_pelanggan, pl.kota as kota_pelanggan,
             p.id_platform, plf.nama_platform, plf.jenis as jenis_platform,
             p.id_user, u.nama as nama_user,
@@ -459,6 +482,9 @@ export async function getDetailPesanan(idPesanan) {
      JOIN pelanggan pl ON p.id_pelanggan = pl.id_pelanggan
      JOIN platform plf ON p.id_platform = plf.id_platform
      JOIN users u ON p.id_user = u.id_user
+     LEFT JOIN laporan_live ll ON p.id_laporan_live = ll.id_laporan
+     LEFT JOIN jadwal_live j ON ll.id_jadwal = j.id_jadwal
+     LEFT JOIN users hu ON j.id_host = hu.id_user
      WHERE p.id_pesanan = ?`,
     [idPesanan]
   );
@@ -479,6 +505,7 @@ export async function getDetailPesanan(idPesanan) {
 
   return {
     ...pesanan,
+    nama_host: pesanan.nama_host || null,
     items,
   };
 }

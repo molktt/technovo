@@ -3,3 +3,10 @@ node_modules/
 *.log
 .DS_Store
 coverage/
+
+# Kredensial akun tetap (jangan di-commit)
+scripts/users.local.json
+
+# Berkas ekspor marketplace asli hanya untuk verifikasi lokal
+docs/contoh-ekspor/
+docs/contoh-expor/

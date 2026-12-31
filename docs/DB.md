@@ -8,7 +8,8 @@ Database: `technovo` (MySQL 8+, utf8mb4)
 2. [aturan_asosiasi](#aturan_asosiasi) - Aturan asosiasi hasil Apriori
 3. [bonus_host](#bonus_host) - Bonus host berdasarkan laporan live
 4. [detail_pesanan](#detail_pesanan) - Item-item dalam pesanan
-5. [jadwal_live](#jadwal_live) - Jadwal sesi live shopping
+5. [detail_produk_live](#detail_produk_live) - Produk terjual dalam laporan live
+6. [jadwal_live](#jadwal_live) - Jadwal sesi live shopping
 6. [kategori_produk](#kategori_produk) - Kategori produk
 7. [kondisi_produk](#kondisi_produk) - Kondisi produk (BARU, dll)
 8. [konfigurasi_bonus](#konfigurasi_bonus) - Aturan bonus host
@@ -23,7 +24,8 @@ Database: `technovo` (MySQL 8+, utf8mb4)
 17. [riwayat_import](#riwayat_import) - Riwayat import Excel
 18. [riwayat_stok](#riwayat_stok) - Riwayat perubahan stok
 19. [segmentasi_rfm](#segmentasi_rfm) - Segmentasi pelanggan RFM
-20. [users](#users) - Akun pengguna sistem
+20. [status_rekomendasi](#status_rekomendasi) - Penanda rekomendasi yang sudah dijalankan
+21. [users](#users) - Akun pengguna sistem
 
 ---
 
@@ -179,7 +181,27 @@ Laporan hasil live shopping.
 | shares | int(11) DEFAULT 0 | Jumlah share |
 | produk_terjual | int(11) DEFAULT 0 | Jumlah produk terjual |
 | total_penjualan | decimal(14,2) DEFAULT 0.00 | Total penjualan |
+| total_orders | int(11) DEFAULT 0 | Total pesanan yang dilaporkan |
+| peak_viewers | int(11) NULL | Peak viewer |
+| product_clicks | int(11) NULL | Klik produk |
+| catatan | text NULL | Evaluasi live |
+| kendala | text NULL | Kendala live |
+| catatan_performa | text NULL | Catatan performa |
 | created_at | datetime DEFAULT current_timestamp | Waktu dibuat |
+
+## detail_produk_live
+
+Baris produk yang dilaporkan terjual selama sesi live. Nilai harga dan subtotal disimpan sebagai snapshot `DECIMAL`, dan penghapusan laporan menghapus detail terkait.
+
+| Kolom | Tipe | Keterangan |
+|-------|------|------------|
+| id | int PK AUTO_INCREMENT | ID detail |
+| laporan_live_id | int FK -> laporan_live | Laporan induk |
+| produk_id | int FK -> produk | Produk master |
+| qty_terjual | int | Kuantitas terjual (> 0) |
+| harga_jual | decimal(12,2) | Snapshot harga jual |
+| subtotal | decimal(14,2) | Qty × harga jual |
+| created_at | timestamp | Waktu dibuat |
 
 ---
 
@@ -295,7 +317,7 @@ Rekomendasi yang dihasilkan dari hasil analisis.
 | id_rekomendasi | int(11) PK AUTO_INCREMENT | ID rekomendasi |
 | id_run | int(11) FK → analisis_run | Runs analisis |
 | id_aturan | int(11) FK → aturan_asosiasi NULL | Aturan terkait |
-| jenis | ENUM('cross_sell','targeting_segmen','personalisasi','waktu_platform','prioritas_stok') | Jenis rekomendasi |
+| jenis | ENUM('cross_sell','targeting_segmen','personalisasi','waktu_platform','prioritas_stok','repeat_laptop','laptop_terlaris','stok_persediaan','tren_kategori') | Jenis rekomendasi |
 | judul | varchar(150) | Judul rekomendasi |
 | deskripsi_aksi | text | Langkah aksi |
 | segmen_target | varchar(30) NULL | Segmen target |
@@ -304,6 +326,10 @@ Rekomendasi yang dihasilkan dari hasil analisis.
 | created_at | datetime DEFAULT current_timestamp | Waktu dibuat |
 
 **Index:** `idx_rekom_run_prioritas (id_run, prioritas)`
+
+Nilai enum `repeat_laptop`, `laptop_terlaris`, `stok_persediaan`, dan
+`tren_kategori` ditambahkan lewat `backend/migrations/20261226_rekomendasi_jenis.sql`.
+Rekomendasi dengan jenis baru hanya dapat disimpan setelah migrasi itu dijalankan.
 
 ---
 
@@ -315,7 +341,7 @@ Riwayat import data dari file Excel.
 |-------|------|------------|
 | id_import | int(11) PK AUTO_INCREMENT | ID import |
 | id_user | int(11) FK → users | User yang import |
-| jenis_data | ENUM('pesanan','laporan_live') | Jenis data diimport |
+| jenis_data | ENUM('pesanan','laporan_live','jadwal_live') | Jenis data diimport |
 | nama_file | varchar(150) | Nama file |
 | total_baris | int(11) | Total baris di file |
 | baris_berhasil | int(11) | Baris berhasil diimport |
@@ -363,6 +389,28 @@ Segmentasi pelanggan berdasarkan analisis RFM.
 | segmen | varchar(30) | Nama segmen |
 
 **Index:** `idx_rfm_run_segmen (id_run, segmen)`, `idx_rfm_pelanggan (id_pelanggan)`
+
+---
+
+## status_rekomendasi
+
+Penanda "sudah dijalankan" untuk setiap rekomendasi pada Pusat Rekomendasi.
+
+| Kolom | Tipe | Keterangan |
+|-------|------|------------|
+| kunci | varchar(64) PK | Sidik jari identitas rekomendasi (jenis + objek yang ditunjuk) |
+| jenis | varchar(30) | Jenis rekomendasi |
+| judul | varchar(150) | Judul rekomendasi saat ditandai |
+| sudah_dijalankan | tinyint(1) DEFAULT 0 | 1 bila tindakan sudah dikerjakan |
+| ditandai_pada | datetime NULL | Waktu penandaan terakhir |
+| created_at | datetime DEFAULT current_timestamp | Waktu dibuat |
+| updated_at | datetime DEFAULT current_timestamp ON UPDATE current_timestamp | Waktu diubah |
+
+**Index:** `idx_status_jenis (jenis)`
+
+Tabel ini dibuat lewat `backend/migrations/20261227_status_rekomendasi.sql`. Kunci
+berasal dari identitas rekomendasi, bukan dari `id_rekomendasi`, sehingga status
+tetap menempel pada rekomendasi yang sama setelah analisis dijalankan ulang.
 
 ---
 

@@ -38,6 +38,7 @@ const createPesananSchema = z.object({
     qty: z.number().int().positive('Qty harus positif'),
     harga_satuan: z.number().positive('Harga harus positif').optional(),
   })).min(1, 'Minimal 1 item'),
+  id_laporan_live: z.preprocess(value => value == null || value === '' ? undefined : Number(value), z.number().int().positive().optional()),
   potong_stok: z.boolean().optional().default(true),
 });
 
@@ -128,6 +129,7 @@ router.post('/', authenticate, authorize('admin_operasional'), asyncHandler(asyn
     tanggal_pesanan: valid.data.tanggal_pesanan,
     no_pesanan: valid.data.no_pesanan,
     items: valid.data.items,
+    id_laporan_live: valid.data.id_laporan_live,
     id_user: req.user.id_user,
     potongStok: valid.data.potong_stok,
   });

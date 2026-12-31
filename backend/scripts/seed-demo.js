@@ -248,8 +248,41 @@ async function seedPelanggan() {
   return insertedIds;
 }
 
+/**
+ * Ambil id_user petugas aktif untuk mencatat pesanan.
+ * Prioritas: admin_operasional, lalu leader, lalu user aktif mana pun.
+ * Akun pengguna dibuat oleh scripts/seed-users.js, bukan oleh script ini.
+ */
+async function ambilUserPetugas() {
+  const [rows] = await connection.query(
+    `SELECT id_user FROM users
+     WHERE status = 'aktif' AND role IN ('admin_operasional', 'leader')
+     ORDER BY FIELD(role, 'admin_operasional', 'leader'), id_user
+     LIMIT 1`
+  );
+  return rows.length > 0 ? rows[0].id_user : null;
+}
+
+/**
+ * Ambil daftar host aktif untuk penjadwalan live.
+ */
+async function ambilHostAktif() {
+  const [rows] = await connection.query(
+    "SELECT id_user FROM users WHERE role = 'host' AND status = 'aktif' ORDER BY id_user"
+  );
+  return rows.map((r) => r.id_user);
+}
+
 async function seedTransaksi(pelangganIds) {
   console.log('🛒 Generate data transaksi...');
+
+  // Petugas pencatat pesanan diambil dari akun yang sudah ada di tabel users
+  const idPetugas = await ambilUserPetugas();
+  if (!idPetugas) {
+    throw new Error(
+      'Tidak ada akun petugas (admin_operasional/leader) yang aktif. Jalankan npm run seed:users lebih dulu.'
+    );
+  }
 
   const endDate = new Date();
   const startDate = new Date(endDate);
@@ -329,8 +362,8 @@ async function seedTransaksi(pelangganIds) {
       try {
         const [pesananResult] = await connection.execute(
           `INSERT INTO pesanan (no_pesanan, id_pelanggan, id_platform, id_user, tanggal_pesanan, total_item, total_harga, status)
-           VALUES (?, ?, ?, 1, ?, ?, ?, 'selesai')`,
-          [noPesanan, seg.id, platform.id, tanggal, items.length, totalHarga]
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'selesai')`,
+          [noPesanan, seg.id, platform.id, idPetugas, tanggal, items.length, totalHarga]
         );
         const idPesanan = pesananResult.insertId;
 
@@ -366,8 +399,8 @@ async function seedTransaksi(pelangganIds) {
     try {
       await connection.execute(
         `INSERT INTO pesanan (no_pesanan, id_pelanggan, id_platform, id_user, tanggal_pesanan, total_item, total_harga, status)
-         VALUES (?, ?, ?, 1, ?, ?, ?, 'selesai')`,
-        [noPesanan, pelangganId, platform.id, tanggal, randomInt(3, 8), totalHarga]
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'selesai')`,
+        [noPesanan, pelangganId, platform.id, idPetugas, tanggal, randomInt(3, 8), totalHarga]
       );
     } catch (err) {
       // Skip
@@ -379,44 +412,8 @@ async function seedTransaksi(pelangganIds) {
   console.log('✅ Selesai\n');
 }
 
-async function seedUsers() {
-  console.log('👤 Seed users untuk testing...');
-
-  const bcrypt = await import('bcryptjs');
-
-  // Leader
-  const leaderHash = await bcrypt.hash('password123', 10);
-  await connection.execute(
-    'INSERT INTO users (nama, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)',
-    ['Leader Test', 'leader@test.com', leaderHash, 'leader', 'aktif']
-  );
-
-  // Admin
-  const adminHash = await bcrypt.hash('password123', 10);
-  await connection.execute(
-    'INSERT INTO users (nama, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)',
-    ['Admin Test', 'admin@test.com', adminHash, 'admin_operasional', 'aktif']
-  );
-
-  // Host
-  const hostHash = await bcrypt.hash('password123', 10);
-  await connection.execute(
-    'INSERT INTO users (nama, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)',
-    ['Host Test', 'host@test.com', hostHash, 'host', 'aktif']
-  );
-
-  // Host 2
-  await connection.execute(
-    'INSERT INTO users (nama, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)',
-    ['Host Test 2', 'host2@test.com', hostHash, 'host', 'aktif']
-  );
-
-  console.log('   - Leader: leader@test.com / password123');
-  console.log('   - Admin: admin@test.com / password123');
-  console.log('   - Host: host@test.com / password123');
-  console.log('   - Host 2: host2@test.com / password123');
-  console.log('✅ Selesai\n');
-}
+// Akun pengguna tidak dibuat oleh script ini.
+// Gunakan `npm run seed:users` (kredensial dari scripts/users.local.json).
 
 async function seedLiveShopping() {
   console.log('📺 Generate data live shopping...');
@@ -425,14 +422,19 @@ async function seedLiveShopping() {
   const startDate = new Date(endDate);
   startDate.setMonth(startDate.getMonth() - PERIODE_BULAN);
 
-  // Ambil host IDs
-  const [hosts] = await connection.query("SELECT id_user FROM users WHERE role = 'host'");
+  // Ambil host aktif dari tabel users (akun dibuat oleh scripts/seed-users.js)
+  const hostIds = await ambilHostAktif();
+  if (hostIds.length === 0) {
+    throw new Error(
+      'Tidak ada host aktif di tabel users. Jalankan npm run seed:users lebih dulu.'
+    );
+  }
 
   // Ambil platform live
   const [platforms] = await connection.query("SELECT id_platform FROM platform WHERE jenis IN ('live', 'keduanya')");
 
   for (let i = 0; i < JUMLAH_SESI_LIVE; i++) {
-    const hostId = pickRandom(hosts).id_user;
+    const hostId = pickRandom(hostIds);
     const platformId = pickRandom(platforms).id_platform;
     const tanggal = randomDate(startDate, endDate);
 
@@ -554,7 +556,7 @@ async function main() {
 
     await hapusDataExisting();
     await seedPlatformKategoriProduk();
-    await seedUsers();
+    // Akun pengguna tidak disentuh: buat/kelola lewat `npm run seed:users`
 
     // Seed customers
     const pelangganIds = await seedPelanggan();
@@ -573,7 +575,7 @@ async function main() {
 
     console.log('✅ Seed demo selesai!\n');
     console.log('📝 Langkah selanjutnya:');
-    console.log('   1. Login sebagai leader (leader@test.com)');
+    console.log('   1. Login dengan akun leader yang sudah terdaftar di tabel users');
     console.log('   2. Jalankan POST /api/analisis/run');
     console.log('   3. Lihat hasil di /api/analisis/runs/:id');
 

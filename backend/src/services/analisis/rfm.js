@@ -1,14 +1,42 @@
 // RFM Analysis - Fungsi murni untuk analisis RFM
 // Tanpa akses database
 
+// Daftar segmen RFM sesuai urutan prioritas
+export const DAFTAR_SEGMEN = [
+  'Champions',
+  'Loyal Customers',
+  'Potential Loyalist',
+  'New Customers',
+  'Need Attention',
+  'At Risk',
+  'Lost Customers',
+];
+
 /**
- * Format tanggal YYYY-MM-DD ke Date
- * @param {string} tanggalStr
+ * Format tanggal ke string YYYY-MM-DD berdasarkan waktu lokal
+ * @param {Date} date
+ * @returns {string}
+ */
+export function formatTanggal(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  const tahun = d.getFullYear();
+  const bulan = String(d.getMonth() + 1).padStart(2, '0');
+  const hari = String(d.getDate()).padStart(2, '0');
+  return `${tahun}-${bulan}-${hari}`;
+}
+
+/**
+ * Ubah tanggal menjadi tengah malam waktu lokal
+ * String YYYY-MM-DD, Date, dan timestamp SQL dinormalkan ke waktu lokal
+ * @param {string|Date} tanggal
  * @returns {Date}
  */
-function parseDate(tanggalStr) {
-  if (tanggalStr instanceof Date) return tanggalStr;
-  const [year, month, day] = tanggalStr.split('-').map(Number);
+export function parseTanggal(tanggal) {
+  if (tanggal instanceof Date) {
+    return new Date(tanggal.getFullYear(), tanggal.getMonth(), tanggal.getDate());
+  }
+  const potong = String(tanggal).slice(0, 10);
+  const [year, month, day] = potong.split('-').map(Number);
   return new Date(year, month - 1, day);
 }
 
@@ -19,8 +47,8 @@ function parseDate(tanggalStr) {
  * @returns {number}
  */
 function daysDiff(tanggal1, tanggal2) {
-  const d1 = typeof tanggal1 === 'string' ? parseDate(tanggal1) : tanggal1;
-  const d2 = typeof tanggal2 === 'string' ? parseDate(tanggal2) : tanggal2;
+  const d1 = parseTanggal(tanggal1);
+  const d2 = parseTanggal(tanggal2);
   const diffTime = d2.getTime() - d1.getTime();
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 }
@@ -121,16 +149,44 @@ export function tentukanSegmen(skorR, skorF, skorM, frequency) {
 }
 
 /**
+ * Status pesanan yang tidak boleh dihitung dalam analisis RFM
+ * (pesanan batal dan retur)
+ */
+export const STATUS_DIBUANG = ['dibatalkan', 'batal', 'retur', 'dikembalikan'];
+
+/**
  * Hitung RFM untuk semua pelanggan
- * @param {Object[]} transaksi - Array transaksi {id_pelanggan, id_pesanan, tanggal, total_harga}
+ *
+ * Masukan idealnya satu baris per pesanan. Bila ada baris ganda untuk satu
+ * pesanan, baris pertama dipakai agar frequency dan monetary tidak terhitung
+ * ganda. Pesanan batal/retur tidak dihitung. total_harga dinormalkan menjadi
+ * angka; nilai yang bukan angka dianggap 0.
+ * @param {Object[]} transaksi - Array transaksi {id_pelanggan, id_pesanan, tanggal, total_harga, status?}
  * @param {string|Date} tanggalAcuan - Tanggal referensi (default: hari ini)
- * @returns {Object} {pelanggan: Map, ringkasan: Object}
+ * @returns {Object} {pelanggan: Array, stats: Object}
  */
 export function hitungRFM(transaksi, tanggalAcuan = new Date()) {
+  // Satu baris per pesanan: pesanan batal/retur dilewati, baris ganda diabaikan
+  const pesananUnik = new Map();
+  for (const t of transaksi || []) {
+    if (!t) continue;
+
+    // Pesanan batal atau retur tidak ikut dihitung
+    const status = String(t.status || '').toLowerCase();
+    if (status && STATUS_DIBUANG.includes(status)) continue;
+
+    const kunci = t.id_pesanan !== undefined && t.id_pesanan !== null
+      ? t.id_pesanan
+      : `${t.id_pelanggan}-${t.tanggal}-${pesananUnik.size}`;
+
+    if (pesananUnik.has(kunci)) continue;
+    pesananUnik.set(kunci, t);
+  }
+
   // Group transaksi per pelanggan
   const pelangganMap = new Map();
 
-  for (const t of transaksi) {
+  for (const t of pesananUnik.values()) {
     if (!pelangganMap.has(t.id_pelanggan)) {
       pelangganMap.set(t.id_pelanggan, []);
     }
@@ -146,7 +202,7 @@ export function hitungRFM(transaksi, tanggalAcuan = new Date()) {
   for (const [idPelanggan, trxList] of pelangganMap) {
     // Recency: hari dari transaksi terakhir ke tanggalAcuan
     const sortedTrx = [...trxList].sort((a, b) =>
-      new Date(b.tanggal) - new Date(a.tanggal)
+      parseTanggal(b.tanggal).getTime() - parseTanggal(a.tanggal).getTime()
     );
     const lastTrxDate = sortedTrx[0].tanggal;
     const recency = daysDiff(lastTrxDate, tanggalAcuan);
@@ -154,8 +210,11 @@ export function hitungRFM(transaksi, tanggalAcuan = new Date()) {
     // Frequency: jumlah transaksi
     const frequency = trxList.length;
 
-    // Monetary: total nilai
-    const monetary = trxList.reduce((sum, t) => sum + t.total_harga, 0);
+    // Monetary: total nilai, dinormalkan ke angka
+    const monetary = trxList.reduce((sum, t) => {
+      const nilai = Number(t.total_harga);
+      return sum + (Number.isFinite(nilai) ? nilai : 0);
+    }, 0);
 
     rfmData.push({
       id_pelanggan: idPelanggan,
@@ -182,7 +241,7 @@ export function hitungRFM(transaksi, tanggalAcuan = new Date()) {
     pelanggan: rfmData,
     stats: {
       total_pelanggan: rfmData.length,
-      total_transaksi: transaksi.length,
+      total_transaksi: pesananUnik.size,
       recencyValues,
       frequencyValues,
       monetaryValues,
@@ -191,66 +250,80 @@ export function hitungRFM(transaksi, tanggalAcuan = new Date()) {
 }
 
 /**
- * Buat ringkasan segmen
- * @param {Object[]} pelangganData - Hasil hitungRFM().pelanggan
+ * Susun ringkasan per segmen dari baris agregat
+ * Menghasilkan semua segmen (termasuk yang kosong) dengan persentase yang seragam
+ * @param {Array} baris - [{segmen, jumlah_pelanggan, rata_recency, rata_frequency, rata_monetary, total_transaksi}]
  * @returns {Object}
  */
-export function ringkasSegmen(pelangganData) {
-  const segmenMap = new Map();
-
-  for (const p of pelangganData) {
-    if (!segmenMap.has(p.segmen)) {
-      segmenMap.set(p.segmen, {
-        pelanggan: [],
-        total_transaksi: 0,
-      });
-    }
-    const seg = segmenMap.get(p.segmen);
-    seg.pelanggan.push(p);
-    seg.total_transaksi += p.frequency;
-  }
+export function ringkasSegmenDariBaris(baris = []) {
+  const totalPelanggan = baris.reduce((sum, b) => sum + Number(b.jumlah_pelanggan || 0), 0);
 
   const ringkasan = {};
-  const PRIORITAS_SEGMEN = [
-    'Champions',
-    'Loyal Customers',
-    'Potential Loyalist',
-    'New Customers',
-    'Need Attention',
-    'At Risk',
-    'Lost Customers',
-  ];
+  for (const namaSegmen of DAFTAR_SEGMEN) {
+    const barisSegmen = baris.find(b => b.segmen === namaSegmen);
+    const n = barisSegmen ? Number(barisSegmen.jumlah_pelanggan || 0) : 0;
 
-  for (const namaSegmen of PRIORITAS_SEGMEN) {
-    if (segmenMap.has(namaSegmen)) {
-      const seg = segmenMap.get(namaSegmen);
-      const n = seg.pelanggan.length;
-      ringkasan[namaSegmen] = {
-        jumlah_pelanggan: n,
-        persentase: n > 0 ? Math.round(n / pelangganData.length * 100 * 100) / 100 : 0,
-        rata_recency: n > 0 ? Math.round(seg.pelanggan.reduce((s, p) => s + p.recency, 0) / n) : 0,
-        rata_frequency: n > 0 ? Math.round(seg.pelanggan.reduce((s, p) => s + p.frequency, 0) / n * 100) / 100 : 0,
-        rata_monetary: n > 0 ? Math.round(seg.pelanggan.reduce((s, p) => s + p.monetary, 0) / n) : 0,
-        total_transaksi: seg.total_transaksi,
-      };
-    } else {
-      ringkasan[namaSegmen] = {
-        jumlah_pelanggan: 0,
-        persentase: 0,
-        rata_recency: 0,
-        rata_frequency: 0,
-        rata_monetary: 0,
-        total_transaksi: 0,
-      };
-    }
+    ringkasan[namaSegmen] = {
+      jumlah_pelanggan: n,
+      persentase: totalPelanggan > 0 ? Math.round(n / totalPelanggan * 100 * 100) / 100 : 0,
+      rata_recency: barisSegmen ? Math.round(Number(barisSegmen.rata_recency) || 0) : 0,
+      rata_frequency: barisSegmen ? Math.round((Number(barisSegmen.rata_frequency) || 0) * 100) / 100 : 0,
+      rata_monetary: barisSegmen ? Math.round(Number(barisSegmen.rata_monetary) || 0) : 0,
+      total_transaksi: barisSegmen ? Number(barisSegmen.total_transaksi || 0) : 0,
+      // Total belanja segmen; bila agregat tidak tersedia dihitung dari rata-rata
+      total_monetary: barisSegmen
+        ? Math.round(
+            barisSegmen.total_monetary != null
+              ? Number(barisSegmen.total_monetary) || 0
+              : (Number(barisSegmen.rata_monetary) || 0) * n
+          )
+        : 0,
+    };
   }
 
   return ringkasan;
 }
 
+/**
+ * Buat ringkasan segmen
+ * @param {Object[]} pelangganData - Hasil hitungRFM().pelanggan
+ * @returns {Object}
+ */
+export function ringkasSegmen(pelangganData = []) {
+  const perSegmen = new Map();
+
+  for (const p of pelangganData) {
+    if (!perSegmen.has(p.segmen)) {
+      perSegmen.set(p.segmen, []);
+    }
+    perSegmen.get(p.segmen).push(p);
+  }
+
+  const baris = [];
+  for (const [namaSegmen, daftar] of perSegmen) {
+    const n = daftar.length;
+    baris.push({
+      segmen: namaSegmen,
+      jumlah_pelanggan: n,
+      rata_recency: daftar.reduce((s, p) => s + p.recency, 0) / n,
+      rata_frequency: daftar.reduce((s, p) => s + p.frequency, 0) / n,
+      rata_monetary: daftar.reduce((s, p) => s + p.monetary, 0) / n,
+      total_transaksi: daftar.reduce((s, p) => s + p.frequency, 0),
+      total_monetary: daftar.reduce((s, p) => s + p.monetary, 0),
+    });
+  }
+
+  return ringkasSegmenDariBaris(baris);
+}
+
 export default {
+  DAFTAR_SEGMEN,
+  STATUS_DIBUANG,
+  formatTanggal,
+  parseTanggal,
   konversiSkorPersentil,
   tentukanSegmen,
   hitungRFM,
   ringkasSegmen,
+  ringkasSegmenDariBaris,
 };

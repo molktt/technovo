@@ -1,5 +1,14 @@
 // Rekomendasi - Fungsi murni untuk generate rekomendasi
 // Bahasa Indonesia, bahasa bisnis
+import {
+  rekomendasiRepeatLaptop,
+  rekomendasiLaptopTerlaris,
+  rekomendasiStokAksesoris,
+  rekomendasiTrenKategori,
+  rekomendasiSlotLive,
+  pilihAturanBundling,
+} from './rekomendasiBisnis.js';
+import { namaSegmen } from './namaSegmen.js';
 
 /**
  * Prioritas rekomendasi
@@ -7,43 +16,58 @@
 const PRIORITAS = ['tinggi', 'sedang', 'rendah'];
 
 /**
- * Strategi per segmen
+ * Segmen yang prioritasnya tinggi, sisanya sedang
  */
-const STRATEGI_SEGMEN = {
+const SEGMENT_PRIORITAS_TINGGI = ['Champions', 'At Risk'];
+
+/**
+ * Strategi per segmen
+ *
+ * `nama` dipakai untuk tampilan Bahasa Indonesia. Kunci segmen tetap memakai
+ * nama baku RFM karena menjadi kunci data pada tabel `segmentasi_rfm`.
+ */
+export const STRATEGI_SEGMEN = {
   'Champions': {
-    judul: 'Program Loyalitas untuk Champions',
-    deskripsi: 'Pelanggan berharga tinggi yang aktif membeli. Dorong dengan program loyalitas eksklusif, akses awal ke produk premium, dan reward tier tinggi.',
-    aksi: 'Buat program membership platinum dengan benefit eksklusif. Berikan early access untuk produk baru dan diskon khusus untuk pelanggan setia.',
+    nama: 'Pelanggan Unggulan',
+    judul: 'Program Loyalitas untuk Pelanggan Unggulan',
+    deskripsi: 'Pelanggan berharga tinggi yang aktif membeli. Dorong dengan program loyalitas eksklusif, akses awal ke produk premium, dan iming-iming tingkat tinggi.',
+    aksi: 'Buat program keanggotaan platinum dengan keuntungan eksklusif. Berikan akses lebih awal ke produk baru dan diskon khusus untuk pelanggan setia.',
   },
   'Loyal Customers': {
-    judul: 'Bundling dan Upselling untuk Loyal Customer',
-    deskripsi: 'Pelanggan yang sering membeli dengan nilai baik. Tingkatkan dengan bundling produk dan dorong upselling ke produk premium.',
-    aksi: 'Buat paket bundling produk yang sering dibeli bersamaan. Tawarkan upgrade ke produk lebih tinggi dengan harga khusus.',
+    nama: 'Pelanggan Setia',
+    judul: 'Bundling dan Peningkatan Nilai untuk Pelanggan Setia',
+    deskripsi: 'Pelanggan yang sering membeli dengan nilai baik. Tingkatkan dengan paket produk dan dorong pembelian produk premium.',
+    aksi: 'Buat paket gabungan produk yang sering dibeli bersamaan. Tawarkan upgrade ke produk lebih tinggi dengan harga khusus.',
   },
   'New Customers': {
-    judul: 'Program Starter untuk Pelanggan Baru',
-    deskripsi: 'Pelanggan baru yang baru pertama kali membeli. Dorong transaksi kedua dengan starter bundle dan pengalaman yang baik.',
-    aksi: 'Kirimkan welcome offer untuk transaksi kedua dengan diskon. Berikan panduan produk dan tips penggunaan untuk membangun hubungan.',
+    nama: 'Pelanggan Baru',
+    judul: 'Program Awal untuk Pelanggan Baru',
+    deskripsi: 'Pelanggan baru yang baru pertama kali membeli. Dorong transaksi kedua dengan paket awal dan pengalaman yang baik.',
+    aksi: 'Kirimkan penawaran selamat datang untuk transaksi kedua dengan diskon. Berikan panduan produk dan tips penggunaan untuk membangun hubungan.',
   },
   'Potential Loyalist': {
-    judul: 'Dorong Menjadi Pelanggan Loyal',
-    deskripsi: 'Pelanggan dengan potensi menjadi loyal. Berikan insentif untuk meningkatkan frekuensi dan nilai pembelian.',
-    aksi: 'Tawarkan loyalty points yang lebih tinggi untuk pembelian berikutnya. Kirimkan personalized recommendations berdasarkan pembelian pertama.',
+    nama: 'Calon Pelanggan Setia',
+    judul: 'Dorong Menjadi Pelanggan Setia',
+    deskripsi: 'Pelanggan yang baru saja belanja tetapi belum sering dan nilainya belum tinggi. Berikan insentif untuk meningkatkan frekuensi dan nilai pembelian.',
+    aksi: 'Tawarkan poin loyalitas yang lebih tinggi untuk pembelian berikutnya. Kirimkan penawaran yang disesuaikan dengan riwayat pembelian terbaru.',
   },
   'Need Attention': {
+    nama: 'Perlu Perhatian',
     judul: 'Retensi Sebelum Tidak Aktif',
     deskripsi: 'Pelanggan yang mulai tidak aktif. Berikan insentif khusus untuk menarik kembali.',
-    aksi: 'Kirimkan special offer dengan time-limited discount. Berikan rekomendasi produk berdasarkan riwayat pembelian sebelumnya.',
+    aksi: 'Kirimkan penawaran khusus dengan batas waktu. Berikan rekomendasi produk berdasarkan riwayat pembelian sebelumnya.',
   },
   'At Risk': {
+    nama: 'Pelanggan Berisiko',
     judul: 'Promo Retensi Segera untuk Pelanggan Berisiko',
     deskripsi: 'Pelanggan yang mulai kehilangan minat. Perlu intervensi segera dengan promo menarik.',
-    aksi: 'Kirimkan win-back campaign dengan offer signifikan. Personalisasi pesan dengan produk yang mungkin mereka sukai.',
+    aksi: 'Kirimkan kampanye pengembalian pelanggan dengan penawaran yang menarik. Sesuaikan pesan dengan produk yang mungkin mereka sukai.',
   },
   'Lost Customers': {
-    judul: 'Win-Back Berbiaya Rendah',
-    deskripsi: 'Pelanggan yang sudah lama tidak aktif. Approach dengan biaya rendah untuk mengukur respons.',
-    aksi: 'Kirimkan simple reminder atau survey. Jika responsif, baru berikan offer yang lebih besar.',
+    nama: 'Pelanggan Hilang',
+    judul: 'Pengembalian Pelanggan dengan Biaya Rendah',
+    deskripsi: 'Pelanggan yang sudah lama tidak aktif. Ajak kembali dengan biaya rendah untuk mengukur respons.',
+    aksi: 'Kirimkan pengingat sederhana atau survei. Jika pelanggan merespons, baru berikan penawaran yang lebih besar.',
   },
 };
 
@@ -71,53 +95,53 @@ function tentukanPrioritas(rule, minCount) {
 
 /**
  * Generate rekomendasi cross-sell dan personalisasi
+ *
+ * Untuk personalisasi, aksi dari aturan produk digabung dengan aksi
+ *.strategi segmen agar saran per segmen punya dua sumber: pola produk
+ * dan strategi umum segmen tersebut.
  * @param {Object[]} rules - Aturan asosiasi
  * @param {Map<string, string>} produkNames - Map id_produk -> nama_produk
  * @param {number} minCount - Minimum count untuk rules
  * @param {string|null} segmen - Segmen atau null untuk baseline
+ * @param {Set<string|number>} itemLaptop - Item yang mewakili produk laptop
  * @returns {Object[]}
  */
-function generateCrossSellRules(rules, produkNames, minCount, segmen = null) {
+function generateCrossSellRules(rules, produkNames, minCount, segmen = null, itemLaptop = new Set()) {
   const rekomendasi = [];
-  const seenBundles = new Set();
 
-  // Filter hanya rules dengan lift > 1
-  const validRules = rules.filter(r => r.lift > 1);
+  // Aturan teratas berdasarkan lift, ditambah aturan yang melibatkan laptop
+  const validRules = pilihAturanBundling(rules, itemLaptop);
 
-  // Ambil maksimal 5 per segmen
-  let count = 0;
   for (const rule of validRules) {
-    if (count >= 5) break;
-
-    // Cek apakah bundling sudah ada (A->B atau B->A)
-    const bundleKey = [
-      [...rule.antecedent].sort().join(','),
-      [...rule.consequent].sort().join(','),
-    ].sort().join('|');
-
-    if (seenBundles.has(bundleKey)) continue;
-    seenBundles.add(bundleKey);
-
     const antecedentNames = rule.antecedent.map(id => produkNames.get(String(id)) || `Produk ${id}`);
     const consequentNames = rule.consequent.map(id => produkNames.get(String(id)) || `Produk ${id}`);
 
     // Tentukan jenis: cross_sell (baseline) atau personalisasi (per segmen)
     const jenis = segmen ? 'personalisasi' : 'cross_sell';
 
+    // Aksi dari aturan produk
+    const aksiProduk = `Saat pelanggan membeli ${antecedentNames.join(' dan ')}, tawarkan juga ${consequentNames.join(' dan ')} untuk meningkatkan nilai transaksi.`;
+
+    // Aksi dari strategi segmen, digabung untuk personalisasi
+    const strategi = segmen ? STRATEGI_SEGMEN[segmen] : null;
+    const deskripsiAksi = strategi
+      ? `${aksiProduk} ${strategi.aksi}`
+      : aksiProduk;
+
     // Dasar data
-    const dasarData = `Lift ${rule.lift.toFixed(2)}, confidence ${(rule.confidence * 100).toFixed(1)}%, ${rule.count} transaksi`;
+    const dasarData = `Kekuatan asosiasi ${Number(rule.lift).toFixed(2)}, keyakinan ${(Number(rule.confidence) * 100).toFixed(1)}%, ${rule.count} transaksi`;
     const dataTerbatas = rule.count < 3 * minCount;
 
     rekomendasi.push({
       jenis,
-      judul: `Rekomendasi ${jenis === 'cross_sell' ? 'Cross-Sell' : 'Personalisasi'}: ${antecedentNames.join(', ')} → ${consequentNames.join(', ')}`,
-      deskripsi_aksi: `Saat pelanggan membeli ${antecedentNames.join(' dan ')}, tawarkan juga ${consequentNames.join(' dan ')} untuk meningkatkan nilai transaksi.`,
+      judul: segmen
+        ? `Penawaran segmen ${namaSegmen(segmen)}: ${antecedentNames.join(', ')} → ${consequentNames.join(', ')}`
+        : `Bundling produk: ${antecedentNames.join(', ')} → ${consequentNames.join(', ')}`,
+      deskripsi_aksi: deskripsiAksi,
       segmen_target: segmen || 'Semua Pelanggan',
       prioritas: tentukanPrioritas(rule, minCount),
       dasar_data: dataTerbatas ? `${dasarData} (data terbatas)` : dasarData,
     });
-
-    count++;
   }
 
   return rekomendasi;
@@ -131,18 +155,19 @@ function generateCrossSellRules(rules, produkNames, minCount, segmen = null) {
 function generateTargetingSegmen(ringkasanSegmen) {
   const rekomendasi = [];
 
-  for (const [namaSegmen, data] of Object.entries(ringkasanSegmen)) {
+  for (const [segmen, data] of Object.entries(ringkasanSegmen)) {
     if (data.jumlah_pelanggan === 0) continue;
 
-    const strategi = STRATEGI_SEGMEN[namaSegmen];
+    const strategi = STRATEGI_SEGMEN[segmen];
     if (!strategi) continue;
 
     rekomendasi.push({
       jenis: 'targeting_segmen',
       judul: strategi.judul,
       deskripsi_aksi: strategi.aksi,
-      segmen_target: namaSegmen,
-      prioritas: PRIORITAS.includes(namaSegmen) ? 'tinggi' : 'sedang',
+      segmen_target: segmen,
+      // Champions dan At Risk punya prioritas tinggi, segmen lain sedang
+      prioritas: SEGMENT_PRIORITAS_TINGGI.includes(segmen) ? 'tinggi' : 'sedang',
       dasar_data: `${data.jumlah_pelanggan} pelanggan, ${data.total_transaksi} transaksi, rata-rata belanja Rp ${data.rata_monetary.toLocaleString('id-ID')}`,
     });
   }
@@ -151,65 +176,61 @@ function generateTargetingSegmen(ringkasanSegmen) {
 }
 
 /**
- * Generate rekomendasi waktu dan platform
- * @param {Object[]} performaLive - Data performa live dari database
- * @param {Object[]} topBundle - Rule top untuk digabung
+ * Susun bundle dari aturan asosiasi dengan lift tertinggi di atas 1.
+ *
+ * Bundle dipakai sebagai saran produk yang sering dibeli bersama pada
+ * rekomendasi jadwal live. Aturan dengan lift di bawah 1 tidak dipakai.
+ * @param {Object[]} rules - Aturan asosiasi
+ * @param {Map<string, string>} produkNames - Map id_produk -> nama_produk
+ * @returns {string|null} Uraian bundle atau null bila tidak ada aturan valid
+ */
+function bundleTeratas(rules, produkNames) {
+  const valid = (rules || [])
+    .filter(r => Number(r.lift) > 1)
+    .sort((a, b) => Number(b.lift) - Number(a.lift));
+
+  const teratas = valid[0];
+  if (!teratas) return null;
+
+  return [...teratas.antecedent, ...teratas.consequent]
+    .map(id => produkNames.get(String(id)) || `Produk ${id}`)
+    .join(', ');
+}
+
+/**
+ * Ubah data performa live lama menjadi bentuk slot per hari dan jam.
+ *
+ * Bentuk lama memakai nama_platform langsung, bentuk baru memakai objek
+ * platform. Semua jalur konversi ke sini agar aturannya sama.
+ * @param {Object[]} performaLive
  * @returns {Object[]}
  */
-function generateWaktuPlatform(performaLive, topBundle = null) {
-  if (!performaLive || performaLive.length === 0) {
-    return [{
-      jenis: 'waktu_platform',
-      judul: 'Optimalisasi Jadwal Live',
-      deskripsi_aksi: 'Analisis performa live untuk menentukan jadwal terbaik. Gunakan data historis untuk memilih waktu dan platform.',
-      prioritas: 'sedang',
-      dasar_data: 'Belum ada data live yang cukup untuk analisis.',
-    }];
-  }
+function keSlotLive(performaLive) {
+  return (performaLive || []).map(s => ({
+    hari: s.hari,
+    jam_mulai: Number(s.jam_mulai),
+    jumlah_sesi: Number(s.jumlah_sesi || 0),
+    rata_penjualan: Number(s.rata_penjualan || 0),
+    platform: s.platform || (s.nama_platform ? { nama_platform: s.nama_platform } : null),
+  }));
+}
 
-  // Ambil slot terbaik (minimal 2 sesi)
-  const slotTerbaik = performaLive.filter(s => s.jumlah_sesi >= 2)
-    .sort((a, b) => b.rata_penjualan - a.rata_penjualan)
-    .slice(0, 3);
-
-  if (slotTerbaik.length === 0) {
-    return [{
-      jenis: 'waktu_platform',
-      judul: 'Tambah更多 Data Live',
-      deskripsi_aksi: 'Diperlukan minimal 2 sesi live per slot untuk analisis yang akurat.',
-      prioritas: 'rendah',
-      dasar_data: 'Data live kurang dari 2 sesi per kombinasi.',
-    }];
-  }
-
-  const rekomendasi = slotTerbaik.map((slot, idx) => {
-    let judul = `Slot ${idx + 1}: ${slot.hari} ${slot.jam_mulai} di ${slot.nama_platform}`;
-    let aksi = `Jadwalkan live shopping pada ${slot.hari} sekitar jam ${slot.jam_mulai} di platform ${slot.nama_platform}. `;
-    aksi += `Rata-rata penjualan Rp ${slot.rata_penjualan.toLocaleString('id-ID')} per sesi dengan ${slot.jumlah_sesi} sesi tercatat.`;
-
-    if (topBundle && topBundle.length > 0) {
-      const bundle = topBundle[0];
-      const produkNames = bundle.antecedent.concat(bundle.consequent)
-        .map(id => `Produk ${id}`)
-        .join(', ');
-      judul += ' + Bundle';
-      aksi += ` Kombinasikan dengan produk yang sering dibeli bersamaan: ${produkNames}.`;
-    }
-
-    return {
-      jenis: 'waktu_platform',
-      judul,
-      deskripsi_aksi: aksi,
-      prioritas: idx === 0 ? 'tinggi' : 'sedang',
-      dasar_data: `${slot.jumlah_sesi} sesi, rata-rata Rp ${slot.rata_penjualan.toLocaleString('id-ID')}`,
-    };
-  });
-
-  return rekomendasi;
+/**
+ * Generate rekomendasi waktu dan platform
+ * @param {Object[]} slotLive - Data performa live per hari dan jam
+ * @param {Object[]} rules - Aturan asosiasi untuk saran bundling
+ * @param {Map<string, string>} produkNames - Map id_produk -> nama_produk
+ * @param {Object} batas - Batas angka {slotMinSesi, slotTop}
+ * @returns {Object[]}
+ */
+function generateWaktuPlatform(slotLive, rules, produkNames, batas = {}) {
+  const bundle = bundleTeratas(rules, produkNames);
+  return rekomendasiSlotLive({ slot: slotLive || [], bundle }, batas);
 }
 
 /**
  * Generate rekomendasi prioritas stok
+ * Hanya aturan dengan lift di atas 1 yang dipakai
  * @param {Object[]} produkRules - Aturan dengan produk
  * @param {Object[]} stokRendah - Produk dengan stok rendah
  * @returns {Object[]}
@@ -217,7 +238,9 @@ function generateWaktuPlatform(performaLive, topBundle = null) {
 function generatePrioritasStok(produkRules, stokRendah) {
   const rekomendasi = [];
 
-  if (!produkRules || produkRules.length === 0) {
+  const rulesValid = (produkRules || []).filter(r => Number(r.lift) > 1);
+
+  if (rulesValid.length === 0) {
     return [{
       jenis: 'prioritas_stok',
       judul: 'Pastikan Stok Terjaga',
@@ -229,7 +252,7 @@ function generatePrioritasStok(produkRules, stokRendah) {
 
   // Ambil produk dari rules teratas
   const produkMap = new Map();
-  for (const rule of produkRules.slice(0, 10)) {
+  for (const rule of rulesValid.slice(0, 10)) {
     for (const id of rule.antecedent) {
       produkMap.set(id, (produkMap.get(id) || 0) + 1);
     }
@@ -260,6 +283,11 @@ function generatePrioritasStok(produkRules, stokRendah) {
 
 /**
  * Generate semua rekomendasi
+ *
+ * Selain rekomendasi dari aturan asosiasi, tersedia rekomendasi berbasis
+ * aturan bisnis: repeat purchase laptop, laptop terlaris, stok aksesoris,
+ * tren kategori, dan slot jadwal live. Semua batas angka berasal dari
+ * opsi `batas` sehingga bisa dikonfigurasi tanpa mengubah kode.
  * @param {Object} analisisResult - Hasil analisis lengkap
  * @param {Object} options - Opsi tambahan
  * @returns {Object[]}
@@ -270,20 +298,27 @@ export function generateRekomendasi(analisisResult, options = {}) {
     produkNames = new Map(),
     ringkasanSegmen = {},
     performaLive = [],
+    slotLive = [],
     stokRendah = [],
+    laptopRepeat = {},
+    laptopTerlaris = {},
+    stokAksesoris = {},
+    trenKategori = {},
+    itemLaptop = new Set(),
     minCount = 2,
+    batas = {},
   } = options;
 
   const rekomendasi = [];
 
   // 1. Cross-sell (baseline)
-  const crossSell = generateCrossSellRules(rules, produkNames, minCount, null);
+  const crossSell = generateCrossSellRules(rules, produkNames, minCount, null, itemLaptop);
   rekomendasi.push(...crossSell);
 
   // 2. Personalisasi per segmen
   const segmenRules = analisisResult.segmenRules || {};
   for (const [segmen, segRules] of Object.entries(segmenRules)) {
-    const personalisasi = generateCrossSellRules(segRules, produkNames, minCount, segmen);
+    const personalisasi = generateCrossSellRules(segRules, produkNames, minCount, segmen, itemLaptop);
     rekomendasi.push(...personalisasi);
   }
 
@@ -291,16 +326,47 @@ export function generateRekomendasi(analisisResult, options = {}) {
   const targeting = generateTargetingSegmen(ringkasanSegmen);
   rekomendasi.push(...targeting);
 
-  // 4. Waktu dan platform
-  const waktuPlatform = generateWaktuPlatform(performaLive, rules.slice(0, 1));
+  // 4. Jadwal live: slot terbaik per hari dan jam
+  const slot = slotLive.length ? keSlotLive(slotLive) : keSlotLive(performaLive);
+  const waktuPlatform = generateWaktuPlatform(slot, rules, produkNames, {
+    minSesi: batas.slotMinSesi,
+    top: batas.slotTop,
+  });
   rekomendasi.push(...waktuPlatform);
 
   // 5. Prioritas stok
   const prioritasStok = generatePrioritasStok(rules, stokRendah);
   rekomendasi.push(...prioritasStok);
 
+  // 6. Repeat purchase laptop
+  const repeatLaptop = rekomendasiRepeatLaptop(laptopRepeat, {
+    minPersen: batas.laptopRepeatMin,
+  });
+  rekomendasi.push(...repeatLaptop);
+
+  // 7. Laptop terlaris per merek, kategori, dan produk
+  const laptopTerlarisRek = rekomendasiLaptopTerlaris(laptopTerlaris, {
+    top: batas.laptopRankTop,
+  });
+  rekomendasi.push(...laptopTerlarisRek);
+
+  // 8. Stok aksesoris yang menumpuk
+  const stokAksesorisRek = rekomendasiStokAksesoris(stokAksesoris, {
+    maksHari: batas.stokHariMaks,
+  });
+  rekomendasi.push(...stokAksesorisRek);
+
+  // 9. Tren omzet per kategori
+  const trenKategoriRek = rekomendasiTrenKategori(trenKategori, {
+    minTurun: batas.trenTurunMin,
+  });
+  rekomendasi.push(...trenKategoriRek);
+
   // Urutkan berdasarkan prioritas
-  const prioritasOrder = { tinggi: 0, sedang: 1, rendah: 2 };
+  const prioritasOrder = PRIORITAS.reduce((acc, p, i) => {
+    acc[p] = i;
+    return acc;
+  }, {});
   rekomendasi.sort((a, b) => prioritasOrder[a.prioritas] - prioritasOrder[b.prioritas]);
 
   return rekomendasi;

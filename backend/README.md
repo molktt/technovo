@@ -55,7 +55,7 @@ Salin `.env.example` ke `.env` dan sesuaikan:
 
 ```env
 # Server
-PORT=4000
+PORT=4002
 CORS_ORIGIN=http://localhost:3000
 
 # Database
@@ -80,20 +80,49 @@ MIN_TRX_PER_SEGMEN=30
 RFM_VALID_HOURS=24
 MIN_SUPPORT=0.02
 MIN_CONFIDENCE=0.5
+
+# Batas rekomendasi berbasis aturan
+REK_LAPTOP_REPEAT_MIN=0.1
+REK_LAPTOP_RANK_TOP=5
+REK_STOK_HARI_MAKS=90
+REK_STOK_WINDOW_HARI=90
+REK_TREN_TURUN_MIN=0.15
+REK_SLOT_MIN_SESI=5
+REK_SLOT_TOP=3
 ```
+
+## Menetapkan Akun Pengguna
+
+Akun pengguna dibuat dari file kredensial lokal `scripts/users.local.json` (file ini tidak di-commit).
+Salin dari contoh lalu isi password masing-masing:
+
+```bash
+cp scripts/users.example.json scripts/users.local.json
+```
+
+Jalankan dry-run dulu untuk melihat rencana (tidak mengubah apa pun):
+
+```bash
+npm run seed:users
+```
+
+Terapkan setelah rencana dicek:
+
+```bash
+npm run seed:users -- --yes
+```
+
+Skrip ini idempotent: akun dicari berdasarkan email, jadi aman dijalankan berulang kali.
+Akun yang tidak ada di daftar target dinonaktifkan (tidak dihapus) dan data historisnya
+dialihkan ke akun target sesuai role.
 
 ## Membuat Akun Leader Pertama
 
 Setelah database di-setup, buat akun leader pertama:
 
 ```bash
-node scripts/seed-leader.js "Nama Leader" admin@technovo.com password123
+node scripts/seed-leader.js "Nama Leader" email@domain-anda password
 ```
-
-Default login setelah seed demo:
-- **Leader**: leader@test.com / password123
-- **Admin**: admin@test.com / password123
-- **Host**: host@test.com / password123
 
 ## Seed Data Demo
 
@@ -108,6 +137,7 @@ Script ini akan:
 - Membuat ~3000 transaksi selama 6 bulan
 - Membuat 50 sesi live shopping
 - Meminta konfirmasi sebelum menulis ke database
+- Memakai akun host dan petugas yang sudah ada di tabel `users` (script ini tidak membuat akun)
 
 ## Matriks Akses Endpoint
 
@@ -174,10 +204,63 @@ Template kolom untuk import pesanan:
   "periode_akhir": "2024-01-01",        // Opsional, default: hari ini
   "min_support": 0.02,                  // Opsional, default: 0.02
   "min_confidence": 0.5,                // Opsional, default: 0.5
+  "min_count": 2,                       // Opsional, default: MIN_COUNT_RULE
+  "level": "produk",                    // Opsional: "produk" atau "jenis"
   "paksa_hitung_rfm": false,            // Opsional, force recalculate
   "filter_outlier": true                // Opsional, default: true
 }
 ```
+
+`level` menentukan satuan item pada Apriori. `produk` memakai id produk (SKU),
+`jenis` memakai nama jenis produk: seluruh varian laptop menjadi satu item `Laptop`,
+Chromebook dipisahkan, dan aksesoris memakai jenisnya masing-masing. Rinciannya ada
+di [docs/UJI-APRIORI-JENIS.md](docs/UJI-APRIORI-JENIS.md).
+
+### Uji Ambang Batas Apriori
+
+```bash
+# Bandingkan jumlah aturan pada beberapa ambang support dan confidence
+node scripts/uji-apriori.js --dari 2025-10-01 --sampai 2026-10-31 \
+  --level jenis --support 0.01,0.02,0.03 --confidence 0.1,0.2,0.3,0.4 --top 5
+```
+
+### Audit Selisih Data Marketplace
+
+```bash
+# Bandingkan file ekspor Shopee/TikTok dengan isi database
+node scripts/audit-pesanan.mjs
+```
+
+Hasil dan penjelasannya ada di [docs/AUDIT-PESANAN.md](docs/AUDIT-PESANAN.md).
+
+### Backup dan Pemulihan Database
+
+```bash
+# Membuat backup (dump .sql ke folder backups/ di root proyek)
+node scripts/backup-db.mjs [nama-file-tanpa-ekstensi]
+
+# Mempulihkan; awali dengan pemulihan ke database uji
+node scripts/restore-db.mjs technovo_restore_uji <nama-file-backup.sql>
+```
+
+Panduan lengkap, termasuk cara memverifikasi backup dan jebakan yang perlu diperhatikan, ada di
+[docs/BACKUP-DATABASE.md](docs/BACKUP-DATABASE.md). Isi `.env` tidak pernah dicetak oleh skrip-skrip ini.
+
+### Skrip pendukung
+
+| Skrip | Kegunaan |
+|-------|----------|
+| `scripts/backup-db.mjs` | Membuat backup `.sql` + checksum SHA-256 |
+| `scripts/restore-db.mjs` | Memulihkan database dari file backup |
+| `scripts/audit-pesanan.mjs` | Rekonsiliasi file ekspor Shopee/TikTok dengan database (hanya baca) |
+| `scripts/audit-pesanan-kosong.mjs` | Menelusuri pesanan tanpa baris detail dan Mengecek itemnya di file ekspor (hanya baca) |
+| `scripts/dry-run-impor.mjs` | Pratinjau impor marketplace: jumlah baru, duplikat, dan yang dilewati (hanya baca) |
+| `scripts/impor-marketplace.mjs` | Impor pesanan Shopee/TikTok dari file ekspor asli |
+| `scripts/uji-apriori.js` | Matriks uji ambang support/confidence untuk level produk dan jenis (hanya baca) |
+| `scripts/jalankan-analisis.mjs` | Menjalankan analisis penuh (RFM + Apriori + rekomendasi) seperti di aplikasi |
+| `scripts/hapus-run-analisis.mjs` | Menghapus run analisis beserta turunannya (isi run dicetak lebih dulu) |
+| `scripts/jalankan-migrasi.mjs` | Menjalankan satu berkas migrasi SQL dari folder `migrations` |
+| `scripts/verifikasi-rekomendasi.mjs` | Menyusun rekomendasi berbasis aturan dari data database tanpa menyimpan apa pun |
 
 ### Environment Variables untuk Analisis
 
@@ -189,6 +272,18 @@ Template kolom untuk import pesanan:
 | RFM_VALID_HOURS | 24 | Jam valid cache RFM sebelum perlu recalculate |
 | MIN_SUPPORT | 0.02 | Minimum support (2%) |
 | MIN_CONFIDENCE | 0.5 | Minimum confidence (50%) |
+
+### Environment Variables untuk Rekomendasi Berbasis Aturan
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| REK_LAPTOP_REPEAT_MIN | 0.1 | Minimal persentase repeat purchase laptop (10%) |
+| REK_LAPTOP_RANK_TOP | 5 | Jumlah baris teratas per dimensi laptop terlaris |
+| REK_STOK_HARI_MAKS | 90 | Maksimal hari persediaan aksesoris |
+| REK_STOK_WINDOW_HARI | 90 | Jendela hitung rata-rata unit terjual per hari |
+| REK_TREN_TURUN_MIN | 0.15 | Minimal penurunan omzet kategori (15%) |
+| REK_SLOT_MIN_SESI | 5 | Minimal sesi live per slot hari dan jam |
+| REK_SLOT_TOP | 3 | Jumlah slot live terbaik yang ditampilkan |
 
 ## API Documentation
 

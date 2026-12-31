@@ -1,0 +1,56 @@
+[
+  {
+    "nama": "Sarif",
+    "email": "sarif@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "leader"
+  },
+  {
+    "nama": "Kiki",
+    "email": "kiki@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "admin_operasional"
+  },
+  {
+    "nama": "Nisa",
+    "email": "nisa@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "host"
+  },
+  {
+    "nama": "Zalla",
+    "email": "zalla@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "host"
+  },
+  {
+    "nama": "Fifi",
+    "email": "fifi@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "host"
+  },
+  {
+    "nama": "Desna",
+    "email": "desna@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "host"
+  },
+  {
+    "nama": "Sastia",
+    "email": "sastia@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "host"
+  },
+  {
+    "nama": "Aldo",
+    "email": "aldo@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "host"
+  },
+  {
+    "nama": "Riziq",
+    "email": "riziq@technovo.id",
+    "password": "GANTI_DI_FILE_LOKAL",
+    "role": "host"
+  }
+]

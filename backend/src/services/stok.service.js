@@ -67,7 +67,7 @@ async function writeRiwayatStok(connection, params) {
  * @returns {Promise<Object>} - Hasil perubahan stok
  */
 export async function ubahStok(params) {
-  const { id_produk, id_user, tipe, jumlah, keterangan } = params;
+  const { id_produk, id_user, tipe, jumlah, keterangan, connection: externalConnection = null } = params;
 
   // Validasi input
   if (!id_produk || !id_user || !tipe || !jumlah) {
@@ -87,7 +87,7 @@ export async function ubahStok(params) {
     throw HttpError.badRequest('Keterangan wajib untuk penyesuaian stok');
   }
 
-  const result = await withTransaction(async (connection) => {
+  const ubahDenganKoneksi = async (connection) => {
     // Kunci baris produk
     const produk = await getProdukForUpdate(connection, id_produk);
 
@@ -140,11 +140,12 @@ export async function ubahStok(params) {
       stok_sebelum,
       stok_sesudah,
     };
-  });
+  };
+  const result = externalConnection ? await ubahDenganKoneksi(externalConnection) : await withTransaction(ubahDenganKoneksi);
 
   // Kirim notifikasi jika stok melewati minimum dari atas ke bawah
   // (hanya saat keluar, dan crossing dari >= minimum ke < minimum)
-  if (tipe === 'keluar') {
+  if (tipe === 'keluar' && !externalConnection) {
     const produk = await queryOne(
       `SELECT id_produk, nama_produk, stok, stok_minimum FROM produk WHERE id_produk = ?`,
       [id_produk]

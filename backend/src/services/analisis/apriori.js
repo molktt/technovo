@@ -1,6 +1,12 @@
 // Apriori Algorithm - Fungsi murni untuk mining aturan asosiasi
 // Implementasi manual tanpa library eksternal
 
+// Nilai bawaan parameter Apriori.
+// Bawaan ini dipakai seluruh halaman analisis, supaya tabel, grafik, kartu
+// ringkasan, dan rekomendasi memakai parameter yang sama.
+export const MIN_SUPPORT_BAWAAN = 0.02;
+export const MIN_CONFIDENCE_BAWAAN = 0.3;
+
 /**
  * Generate semua subset dari sebuah itemset (kecuali kosong dan whole)
  * @param {Set} itemset
@@ -76,6 +82,7 @@ export function generateKandidat(frequentKMinus1, k) {
 
   // Prune: hapus kandidat yang memiliki subset yang tidak frequent
   const kandidatTerfilter = [];
+  const sudahAda = new Set();
   for (const candidate of kandidat) {
     let valid = true;
     const subsets = getSubsets(candidate);
@@ -95,7 +102,10 @@ export function generateKandidat(frequentKMinus1, k) {
       }
     }
 
-    if (valid) {
+    // Kandidat yang sama bisa muncul lebih dari sekali dari pasangan join berbeda
+    const kunci = Array.from(candidate).map(String).sort().join('|');
+    if (valid && !sudahAda.has(kunci)) {
+      sudahAda.add(kunci);
       kandidatTerfilter.push(candidate);
     }
   }
@@ -124,6 +134,33 @@ function hitungSupportCount(tidLists, itemset) {
 }
 
 /**
+ * Urutkan item dalam satu transaksi.
+ * Item bisa id produk (angka) atau nama jenis produk (teks).
+ * Urutan dibutuhkan agar gabung kandidat memakai awalan yang sama.
+ * @param {Array} items - Item dalam satu transaksi
+ * @returns {Array} Item unik yang sudah diurutkan
+ */
+function urutkanItem(items) {
+  return [...new Set(items)].sort((a, b) => {
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    return String(a).localeCompare(String(b), 'id-ID');
+  });
+}
+
+/**
+ * Bangun tid-lists dari daftar transaksi
+ * @param {Object[]} transaksi - Array transaksi {id_pesanan, items: number[]}
+ * @returns {Map<number, Set>}
+ */
+export function buildTidLists(transaksi) {
+  const tidLists = new Map();
+  for (const trx of transaksi) {
+    tidLists.set(trx.id_pesanan, new Set(urutkanItem(trx.items)));
+  }
+  return tidLists;
+}
+
+/**
  * Hitung support untuk sebuah itemset
  * @param {Map<number, Set>} tidLists - Mapping transaksi ID ke set item
  * @param {Set} itemset - Itemset yang akan dihitung
@@ -138,25 +175,52 @@ export function hitungSupport(tidLists, itemset) {
 }
 
 /**
+ * Validasi dan normalisasi parameter Apriori
+ * Nilai di luar rentang yang sah memakai nilai bawaan
+ * @param {Object} options - Opsi mentah
+ * @returns {{minSupport: number, minConfidence: number, minCount: number, minLift: number, maxLen: number, maxConsequent: number}}
+ */
+export function normalisasiParameter(options = {}) {
+  const angka = (nilai, bawaan) => {
+    const n = Number(nilai);
+    return Number.isFinite(n) ? n : bawaan;
+  };
+
+  const minSupport = angka(options.minSupport, MIN_SUPPORT_BAWAAN);
+  const minConfidence = angka(options.minConfidence, MIN_CONFIDENCE_BAWAAN);
+  const minCount = Math.floor(angka(options.minCount, 2));
+  const minLift = angka(options.minLift, 1);
+  const maxLen = Math.floor(angka(options.maxLen, 3));
+  const maxConsequent = Math.floor(angka(options.maxConsequent, 1));
+
+  return {
+    minSupport: minSupport >= 0 && minSupport <= 1 ? minSupport : MIN_SUPPORT_BAWAAN,
+    minConfidence: minConfidence >= 0 && minConfidence <= 1 ? minConfidence : MIN_CONFIDENCE_BAWAAN,
+    minCount: minCount >= 1 ? minCount : 2,
+    minLift: minLift >= 0 ? minLift : 1,
+    maxLen: maxLen >= 2 ? maxLen : 3,
+    maxConsequent: maxConsequent >= 1 ? maxConsequent : 1,
+  };
+}
+
+/**
  * Algoritma Apriori lengkap
  * @param {Object[]} transaksi - Array transaksi {id_pesanan, items: number[]}
- * @param {Object} options - Opsi
+ * @param {Object} options - Opsi {minSupport, minConfidence, minCount, minLift, maxLen, maxConsequent}
  * @returns {Object} {frequentItemsets: Map, rules: Object[]}
  */
 export function apriori(transaksi, options = {}) {
   const {
-    minSupport = 0.02,
-    minConfidence = 0.5,
-    minCount = 2,
-    maxLen = 3,
-    maxConsequent = 1,
-  } = options;
+    minSupport,
+    minConfidence,
+    minCount,
+    minLift,
+    maxLen,
+    maxConsequent,
+  } = normalisasiParameter(options);
 
   // Build tid-lists
-  const tidLists = new Map();
-  for (const trx of transaksi) {
-    tidLists.set(trx.id_pesanan, new Set(trx.items));
-  }
+  const tidLists = buildTidLists(transaksi);
 
   const totalTransactions = tidLists.size;
   const minCountAbs = Math.max(minCount, Math.ceil(minSupport * totalTransactions));
@@ -209,8 +273,8 @@ export function apriori(transaksi, options = {}) {
   // Generate rules
   const rules = generateRulesFromFrequent(allFrequent, tidLists, {
     minConfidence,
-    minCount: minCountAbs,
     maxConsequent,
+    minLift,
   });
 
   return {
@@ -221,19 +285,25 @@ export function apriori(transaksi, options = {}) {
       minSupportAbs: minCountAbs,
       totalFrequentItemsets: allFrequent.length,
       totalRules: rules.length,
+      parameter: { minSupport, minConfidence, minCount, minLift, maxLen, maxConsequent },
     },
   };
 }
 
 /**
  * Generate aturan asosiasi dari frequent itemsets
+ *
+ * Setiap itemset k Frequent menjadi kandidat aturan: antecedent = itemset
+ * tanpa consequent, consequent = bagian yang sisanya. Aturan dengan lift
+ * di bawah minLift (default 1) dibuang karena tidak menunjukkan
+ * hubungan yang lebih kuat dari kebetulan.
  * @param {Object[]} frequentItemsets - Array {itemset, support, count}
  * @param {Map<number, Set>} tidLists - Tid-lists
- * @param {Object} options - Opsi
+ * @param {Object} options - Opsi {minConfidence, maxConsequent, minLift}
  * @returns {Object[]}
  */
 function generateRulesFromFrequent(frequentItemsets, tidLists, options) {
-  const { minConfidence, minCount, maxConsequent } = options;
+  const { minConfidence, maxConsequent, minLift = 1 } = options;
   const totalTransactions = tidLists.size;
   const rules = [];
 
@@ -263,25 +333,28 @@ function generateRulesFromFrequent(frequentItemsets, tidLists, options) {
         // Confidence = support(A∪B) / support(A)
         const confidence = count / antecedentCount;
 
-        if (confidence >= minConfidence) {
-          // Support consequent
-          const consequentCount = hitungSupportCount(tidLists, new Set(consequentItems));
-          const supportConsequent = consequentCount / totalTransactions;
+        if (confidence < minConfidence) continue;
 
-          // Lift = confidence / support(consequent)
-          const lift = supportConsequent > 0 ? confidence / supportConsequent : 0;
+        // Support consequent
+        const consequentCount = hitungSupportCount(tidLists, new Set(consequentItems));
+        const supportConsequent = consequentCount / totalTransactions;
 
-          // Filter: antecedent dan consequent harus berbeda
-          if (antecedentSet.size > 0 && consequentItems.length > 0) {
-            rules.push({
-              antecedent: Array.from(antecedentSet),
-              consequent: consequentItems,
-              support: count / totalTransactions,
-              confidence,
-              lift,
-              count,
-            });
-          }
+        // Lift = confidence / support(consequent)
+        const lift = supportConsequent > 0 ? confidence / supportConsequent : 0;
+
+        // Hanya aturan dengan lift di atas minLift yang disimpan
+        if (lift <= minLift) continue;
+
+        // Filter: antecedent dan consequent harus berbeda
+        if (antecedentSet.size > 0 && consequentItems.length > 0) {
+          rules.push({
+            antecedent: Array.from(antecedentSet),
+            consequent: consequentItems,
+            support: count / totalTransactions,
+            confidence,
+            lift,
+            count,
+          });
         }
       }
     }
@@ -324,35 +397,112 @@ function getCombinations(items, k) {
 }
 
 /**
- * Filter aturan berdasarkan segmen
- * @param {Object[]} rules - Semua aturan
- * @param {Map<number, Set>} tidLists - Tid-lists untuk segmen
- * @param {number} minSupport
- * @param {number} minConfidence
- * @returns {Object[]}
+ * Hitung ulang aturan asosiasi berdasarkan transaksi sebuah segmen
+ *
+ * Semua metrik dihitung ulang dari transaksi segmen, bukan memakai nilai
+ * global dari aturan asal: jumlah transaksi A∪B, support, confidence, dan
+ * lift. Batas minimum juga diterapkan pada jumlah transaksi A∪B, bukan
+ * hanya pada antecedent.
+ * @param {Object[]} rules - Aturan asal (count, support, confidence, lift)
+ * @param {Map<number, Set>} tidLists - Tid-lists transaksi segmen
+ * @param {Object} options - Opsi {minSupport, minConfidence, minCount, minLift}
+ * @returns {Object[]} Aturan dengan metrik hasil hitung ulang
  */
-export function filterRulesBySegment(rules, tidLists, minSupport, minConfidence) {
+export function filterRulesBySegment(rules, tidLists, options = {}) {
+  const {
+    minSupport = MIN_SUPPORT_BAWAAN,
+    minConfidence = MIN_CONFIDENCE_BAWAAN,
+    minCount = 2,
+    minLift = 1,
+  } = options;
+
   const totalTransactions = tidLists.size;
-  const minCountAbs = Math.max(2, Math.ceil(minSupport * totalTransactions));
+  if (!totalTransactions || !rules || rules.length === 0) return [];
 
-  return rules.filter(rule => {
-    // Hitung ulang confidence untuk segmen ini
+  const minCountAbs = Math.max(minCount, Math.ceil(minSupport * totalTransactions));
+
+  const hasil = [];
+
+  for (const rule of rules) {
     const antecedentSet = new Set(rule.antecedent);
+    const consequentSet = new Set(rule.consequent);
+
+    // Jumlah transaksi yang memuat A∪B (bukan hanya A)
+    const unionSet = new Set([...antecedentSet, ...consequentSet]);
+    const unionCount = hitungSupportCount(tidLists, unionSet);
+
+    // Batas minimum berlaku pada jumlah transaksi A∪B
+    if (unionCount < minCountAbs) continue;
+
     const antecedentCount = hitungSupportCount(tidLists, antecedentSet);
+    if (antecedentCount === 0) continue;
 
-    if (antecedentCount < minCountAbs) return false;
+    // Confidence = support(A∪B) / support(A)
+    const confidence = unionCount / antecedentCount;
+    if (confidence < minConfidence) continue;
 
-    // Confidence dihitung ulang
-    const confidence = rule.count / antecedentCount;
-    if (confidence < minConfidence) return false;
+    // Support consequent dan lift dihitung dari transaksi segmen
+    const consequentCount = hitungSupportCount(tidLists, consequentSet);
+    const supportConsequent = consequentCount / totalTransactions;
+    const lift = supportConsequent > 0 ? confidence / supportConsequent : 0;
 
-    return true;
+    if (lift <= minLift) continue;
+
+    hasil.push({
+      antecedent: Array.from(antecedentSet),
+      consequent: Array.from(consequentSet),
+      support: unionCount / totalTransactions,
+      confidence,
+      lift,
+      count: unionCount,
+    });
+  }
+
+  // Urutkan: lift DESC, confidence DESC
+  hasil.sort((a, b) => {
+    if (b.lift !== a.lift) return b.lift - a.lift;
+    return b.confidence - a.confidence;
   });
+
+  return hasil;
+}
+
+/**
+ * Ratakan frequent itemsets per level menjadi satu daftar
+ * @param {Map<number, Array>} frequentItemsets - Peta level ke array {itemset, support, count}
+ * @param {number} minimalItem - Ukuran itemset minimum (1 = semua, 2 = kombinasi produk)
+ * @returns {Array} Daftar {level, itemset, support, count} terurut support DESC lalu count DESC
+ */
+export function flattenFrequentItemsets(frequentItemsets, minimalItem = 1) {
+  const list = [];
+
+  if (!frequentItemsets) return list;
+
+  for (const [level, isi] of frequentItemsets) {
+    for (const f of isi) {
+      const itemset = Array.from(f.itemset);
+      if (itemset.length < minimalItem) continue;
+      list.push({
+        level,
+        itemset,
+        support: f.support,
+        count: f.count,
+      });
+    }
+  }
+
+  list.sort((a, b) => b.support - a.support || b.count - a.count);
+  return list;
 }
 
 export default {
+  MIN_SUPPORT_BAWAAN,
+  MIN_CONFIDENCE_BAWAAN,
   generateKandidat,
   hitungSupport,
   apriori,
+  normalisasiParameter,
+  buildTidLists,
+  flattenFrequentItemsets,
   filterRulesBySegment,
 };

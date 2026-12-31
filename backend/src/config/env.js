@@ -26,7 +26,15 @@ const envSchema = z.object({
   MIN_TRX_PER_SEGMEN: z.string().default('30').transform(Number),
   RFM_VALID_HOURS: z.string().default('24').transform(Number),
   MIN_SUPPORT: z.string().default('0.02').transform(Number),
-  MIN_CONFIDENCE: z.string().default('0.5').transform(Number),
+  MIN_CONFIDENCE: z.string().default('0.3').transform(Number),
+  // Batas angka untuk rekomendasi berbasis aturan
+  REK_LAPTOP_REPEAT_MIN: z.string().default('0.1').transform(Number),
+  REK_LAPTOP_RANK_TOP: z.string().default('5').transform(Number),
+  REK_STOK_HARI_MAKS: z.string().default('90').transform(Number),
+  REK_STOK_WINDOW_HARI: z.string().default('90').transform(Number),
+  REK_TREN_TURUN_MIN: z.string().default('0.15').transform(Number),
+  REK_SLOT_MIN_SESI: z.string().default('5').transform(Number),
+  REK_SLOT_TOP: z.string().default('3').transform(Number),
 });
 
 // Parse dan validasi

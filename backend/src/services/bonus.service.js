@@ -170,15 +170,16 @@ async function getKonfigurasiAktif() {
 export async function hitungDanSimpanBonus(idLaporan, connection = null) {
   const execQuery = async (sql, params) => {
     if (connection) {
-      const [rows] = await connection.execute(sql, params);
-      return rows;
+      return connection.execute(sql, params);
     }
-    return await query(sql, params);
+    return [await query(sql, params)];
   };
 
   // 1. Ambil data laporan dengan jadwal
   const [laporanRows] = await execQuery(
-    `SELECT l.id_laporan, l.id_jadwal, l.total_penjualan, j.tanggal
+    `SELECT l.id_laporan, l.id_jadwal, l.total_penjualan, j.tanggal,
+            COALESCE((SELECT SUM(p.total_harga) FROM pesanan p
+                      WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS penjualan_marketplace
      FROM laporan_live l
      JOIN jadwal_live j ON l.id_jadwal = j.id_jadwal
      WHERE l.id_laporan = ?`,
@@ -196,9 +197,12 @@ export async function hitungDanSimpanBonus(idLaporan, connection = null) {
   const semuaKonfigurasi = await getKonfigurasiAktif();
 
   // 3. Proses bonus
+  const penjualanLive = Number(laporan.total_penjualan) || 0;
+  const penjualanMarketplace = Number(laporan.penjualan_marketplace) || 0;
+  const dasarPenjualan = penjualanLive + penjualanMarketplace;
   const { konfigurasi, jumlah_bonus } = prosesBonus(
     semuaKonfigurasi,
-    Number(laporan.total_penjualan),
+    dasarPenjualan,
     laporan.tanggal
   );
 
@@ -237,6 +241,9 @@ export async function hitungDanSimpanBonus(idLaporan, connection = null) {
       konfigurasi,
       jumlah_bonus,
       periode,
+      penjualan_live: penjualanLive,
+      penjualan_marketplace: penjualanMarketplace,
+      dasar_penjualan: dasarPenjualan,
     };
   } else {
     // Tidak ada konfigurasi yang memenuhi - hapus bonus jika ada
@@ -247,6 +254,38 @@ export async function hitungDanSimpanBonus(idLaporan, connection = null) {
 
     return null;
   }
+}
+
+async function refreshBonusDariPesananTertaut(idHost) {
+  const params = [];
+  let hostFilter = '';
+  if (idHost) {
+    hostFilter = ' AND j.id_host = ?';
+    params.push(idHost);
+  }
+  const reports = await query(
+    `SELECT DISTINCT l.id_laporan
+     FROM laporan_live l
+     JOIN jadwal_live j ON j.id_jadwal = l.id_jadwal
+     WHERE (
+       NOT EXISTS (SELECT 1 FROM bonus_host bh WHERE bh.id_laporan = l.id_laporan)
+       OR EXISTS (SELECT 1 FROM pesanan px WHERE px.id_laporan_live = l.id_laporan)
+     ) AND (${[
+       'EXISTS (SELECT 1 FROM pesanan p WHERE p.id_laporan_live = l.id_laporan)',
+       `EXISTS (
+          SELECT 1 FROM konfigurasi_bonus kb
+          WHERE kb.status = 'aktif'
+            AND j.tanggal >= kb.berlaku_mulai
+            AND (kb.berlaku_sampai IS NULL OR j.tanggal <= kb.berlaku_sampai)
+            AND COALESCE(l.total_penjualan, 0) + COALESCE((
+              SELECT SUM(pm.total_harga) FROM pesanan pm
+              WHERE pm.id_laporan_live = l.id_laporan AND pm.status = 'selesai'
+            ), 0) >= kb.min_penjualan
+        )`,
+     ].join(' OR ')})${hostFilter}`,
+    params
+  );
+  for (const report of reports) await hitungDanSimpanBonus(report.id_laporan);
 }
 
 /**
@@ -261,6 +300,8 @@ export async function getDaftarBonus(options = {}) {
     id_host,
     periode,
   } = options;
+
+  await refreshBonusDariPesananTertaut(id_host);
 
   const offset = (page - 1) * limit;
   const conditions = ['1=1'];
@@ -288,9 +329,13 @@ export async function getDaftarBonus(options = {}) {
   // Data
   const data = await query(
     `SELECT b.id_bonus, b.id_host, u.nama as nama_host, b.id_laporan, b.id_konfigurasi,
-            kb.nama_konfigurasi, b.jumlah_bonus, b.periode, b.status, b.created_at
+            kb.nama_konfigurasi, b.jumlah_bonus, b.periode, b.status, b.created_at,
+            l.total_penjualan AS penjualan_live,
+            COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS penjualan_marketplace,
+            l.total_penjualan + COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS dasar_penjualan
      FROM bonus_host b
      JOIN users u ON b.id_host = u.id_user
+     LEFT JOIN laporan_live l ON l.id_laporan = b.id_laporan
      LEFT JOIN konfigurasi_bonus kb ON b.id_konfigurasi = kb.id_konfigurasi
      ${whereClause}
      ORDER BY b.created_at DESC
@@ -317,6 +362,7 @@ export async function getDaftarBonus(options = {}) {
  */
 export async function getBonusHost(idHost, options = {}) {
   const { page = 1, limit = 20, periode } = options;
+  await refreshBonusDariPesananTertaut(idHost);
   const offset = (page - 1) * limit;
 
   const conditions = ['b.id_host = ?'];
@@ -337,8 +383,12 @@ export async function getBonusHost(idHost, options = {}) {
 
   const data = await query(
     `SELECT b.id_bonus, b.id_laporan, b.id_konfigurasi, kb.nama_konfigurasi,
-            b.jumlah_bonus, b.periode, b.status, b.created_at
+            b.jumlah_bonus, b.periode, b.status, b.created_at,
+            l.total_penjualan AS penjualan_live,
+            COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS penjualan_marketplace,
+            l.total_penjualan + COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS dasar_penjualan
      FROM bonus_host b
+     LEFT JOIN laporan_live l ON l.id_laporan = b.id_laporan
      LEFT JOIN konfigurasi_bonus kb ON b.id_konfigurasi = kb.id_konfigurasi
      ${whereClause}
      ORDER BY b.created_at DESC
@@ -366,9 +416,13 @@ export async function getDetailBonus(idBonus) {
   const bonus = await queryOne(
     `SELECT b.id_bonus, b.id_host, u.nama as nama_host, b.id_laporan, b.id_konfigurasi,
             kb.nama_konfigurasi, kb.tipe_bonus, kb.nilai as nilai_bonus, kb.min_penjualan,
-            b.jumlah_bonus, b.periode, b.status, b.created_at
+            b.jumlah_bonus, b.periode, b.status, b.created_at,
+            l.total_penjualan AS penjualan_live,
+            COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS penjualan_marketplace,
+            l.total_penjualan + COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS total_penjualan
      FROM bonus_host b
      JOIN users u ON b.id_host = u.id_user
+     LEFT JOIN laporan_live l ON l.id_laporan = b.id_laporan
      LEFT JOIN konfigurasi_bonus kb ON b.id_konfigurasi = kb.id_konfigurasi
      WHERE b.id_bonus = ?`,
     [idBonus]
@@ -378,7 +432,11 @@ export async function getDetailBonus(idBonus) {
 
   // Ambil sesi pada periode yang sama yang memenuhi syarat min_penjualan
   const laporanSamaPeriode = await query(
-    `SELECT l.id_laporan, l.id_jadwal, l.total_penjualan, l.produk_terjual, l.created_at
+    `SELECT l.id_laporan, l.id_jadwal,
+            l.total_penjualan AS penjualan_live,
+            COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS penjualan_marketplace,
+            l.total_penjualan + COALESCE((SELECT SUM(p.total_harga) FROM pesanan p WHERE p.id_laporan_live = l.id_laporan AND p.status = 'selesai'), 0) AS total_penjualan,
+            l.produk_terjual, l.created_at
      FROM laporan_live l
      JOIN bonus_host bh ON l.id_laporan = bh.id_laporan
      WHERE bh.id_host = ? AND bh.periode = ?
@@ -399,6 +457,7 @@ export async function getDetailBonus(idBonus) {
  */
 export async function getRingkasanBonus(options = {}) {
   const { id_host, periode } = options;
+  await refreshBonusDariPesananTertaut(id_host);
 
   let whereClause = '1=1';
   const params = [];

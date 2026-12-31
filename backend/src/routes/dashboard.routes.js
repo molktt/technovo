@@ -59,11 +59,11 @@ router.get('/leader', authenticate, authorize('leader'), asyncHandler(async (req
   // Ringkasan statistik
   const ringkasan = await getRingkasanStatistik({ dari, sampai });
 
-  // Grafik 7 bulan
-  const grafik7Bulan = await trenBulanan(7, { dari, sampai });
+  // Grafik 7 bulan (selalu 7 bulan terakhir, terpisah dari filter periode)
+  const grafik7Bulan = await trenBulanan(7);
 
   // 5 produk terlaris
-  const produkLaris = await produkTerlaris({ dari, sampai, limit: 5 });
+  const produkLaris = await produkTerlaris({ dari, sampai, limit: 5, includeLive: true });
 
   // Performa live
   const perfLive = await performaLive({ dari, sampai });
@@ -91,6 +91,8 @@ router.get('/leader', authenticate, authorize('leader'), asyncHandler(async (req
         sesi_terbaik: perfLive.slot_terbaik[0] || null,
         detail: perfLive,
       },
+      penjualan_per_platform: perfLive.per_platform,
+      penjualan_per_jam: perfLive.per_jam,
       notifikasi_terbaru: notifikasiData,
     },
     meta: {
@@ -132,12 +134,16 @@ router.get('/admin', authenticate, authorize('admin_operasional'), asyncHandler(
   `, mpParams);
 
   // Pesanan per status
+  const statusConditions = ['1=1'];
+  const statusParams = [];
+  if (dari) { statusConditions.push('DATE(tanggal_pesanan) >= ?'); statusParams.push(dari); }
+  if (sampai) { statusConditions.push('DATE(tanggal_pesanan) <= ?'); statusParams.push(sampai); }
   const pesananPerStatus = await query(`
     SELECT status, COUNT(*) as jumlah
     FROM pesanan
-    WHERE status != 'dibatalkan'
+    WHERE ${statusConditions.join(' AND ')}
     GROUP BY status
-  `);
+  `, statusParams);
 
   // Ringkasan stok
   const [stokHabis] = await query('SELECT COUNT(*) as count FROM produk WHERE stok = 0 AND status = ?', ['aktif']);
@@ -241,7 +247,7 @@ router.get('/host', authenticate, authorize('host'), asyncHandler(async (req, re
   const sesiBelumDilaporkan = await getSesiBelumDilaporkan(req.user.id_user);
 
   // Grafik live (perbandingan mingguan)
-  const grafikLive = await perbandinganMingguan();
+  const grafikLive = await perbandinganMingguan({ hostId: req.user.id_user });
 
   // Notifikasi
   const notifikasi = await getNotifikasiUser(req.user.id_user, { page: 1, limit: 5 });

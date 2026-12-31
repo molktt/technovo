@@ -7,6 +7,8 @@ import {
   getSesiBelumDilaporkan,
   getDaftarLaporan,
   getDetailLaporan,
+  getRingkasanLaporan,
+  hapusLaporan,
   buatLaporan,
   ubahLaporan,
 } from '../services/laporanLive.service.js';
@@ -18,11 +20,23 @@ const listQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional().default(1),
   limit: z.coerce.number().int().positive().max(100).optional().default(20),
   id_host: z.coerce.number().int().positive().optional(),
+  search: z.string().optional(),
+  tanggal_dari: z.string().optional(),
+  tanggal_sampai: z.string().optional(),
+  id_platform: z.coerce.number().int().positive().optional(),
+  status: z.enum(['terjadwal','berlangsung','selesai','dibatalkan']).optional(),
 });
 
 const createLaporanSchema = z.object({
   id_jadwal: z.number().int().positive('ID jadwal tidak valid'),
   views: z.number().int().min(0).default(0),
+  total_orders: z.number().int().min(0).default(0),
+  peak_viewers: z.number().int().min(0).nullable().optional(),
+  product_clicks: z.number().int().min(0).nullable().optional(),
+  catatan: z.string().max(5000).nullable().optional(),
+  kendala: z.string().max(5000).nullable().optional(),
+  catatan_performa: z.string().max(5000).nullable().optional(),
+  details: z.array(z.object({ produk_id:z.number().int().positive(), qty_terjual:z.number().int().positive(), harga_jual:z.string().regex(/^\d{1,10}(\.\d{1,2})?$/) })).max(100).default([]),
   likes: z.number().int().min(0).default(0),
   comments: z.number().int().min(0).default(0),
   shares: z.number().int().min(0).default(0),
@@ -32,12 +46,23 @@ const createLaporanSchema = z.object({
 
 const updateLaporanSchema = z.object({
   views: z.number().int().min(0).optional(),
+  total_orders: z.number().int().min(0).optional(),
   likes: z.number().int().min(0).optional(),
   comments: z.number().int().min(0).optional(),
   shares: z.number().int().min(0).optional(),
   produk_terjual: z.number().int().min(0).optional(),
   total_penjualan: z.number().min(0).optional(),
+  peak_viewers: z.number().int().min(0).nullable().optional(),
+  product_clicks: z.number().int().min(0).nullable().optional(),
+  catatan: z.string().max(5000).nullable().optional(),
+  kendala: z.string().max(5000).nullable().optional(),
+  catatan_performa: z.string().max(5000).nullable().optional(),
+  details: z.array(z.object({ produk_id:z.number().int().positive(), qty_terjual:z.number().int().positive(), harga_jual:z.string().regex(/^\d{1,10}(\.\d{1,2})?$/) })).max(100).optional(),
 });
+
+router.get('/ringkasan', authenticate, authorize('leader','host','admin_operasional'), asyncHandler(async (req,res) => {
+  res.json({ data: await getRingkasanLaporan(req.user) });
+}));
 
 /**
  * GET /api/laporan-live
@@ -45,7 +70,7 @@ const updateLaporanSchema = z.object({
  * - Leader: semua laporan
  * - Host: hanya miliknya
  */
-router.get('/', authenticate, authorize('leader', 'host'), asyncHandler(async (req, res) => {
+router.get('/', authenticate, authorize('leader', 'host', 'admin_operasional'), asyncHandler(async (req, res) => {
   const result = listQuerySchema.safeParse(req.query);
   if (!result.success) {
     const details = result.error.errors.map(e => ({
@@ -85,7 +110,7 @@ router.get('/sesi-belum-dilaporkan', authenticate, authorize('host'), asyncHandl
  * - Leader: semua
  * - Host: miliknya (404 jika bukan miliknya)
  */
-router.get('/:id_laporan', authenticate, authorize('leader', 'host'), asyncHandler(async (req, res) => {
+router.get('/:id_laporan', authenticate, authorize('leader', 'host', 'admin_operasional'), asyncHandler(async (req, res) => {
   const id = parseInt(req.params.id_laporan);
   if (isNaN(id)) {
     throw HttpError.badRequest('ID tidak valid');
@@ -117,13 +142,7 @@ router.post('/', authenticate, authorize('host'), asyncHandler(async (req, res) 
   }
 
   const result = await buatLaporan({
-    id_jadwal: valid.data.id_jadwal,
-    views: valid.data.views,
-    likes: valid.data.likes,
-    comments: valid.data.comments,
-    shares: valid.data.shares,
-    produk_terjual: valid.data.produk_terjual,
-    total_penjualan: valid.data.total_penjualan,
+    ...valid.data,
     id_user: req.user.id_user,
   });
 
@@ -138,7 +157,7 @@ router.post('/', authenticate, authorize('host'), asyncHandler(async (req, res) 
  * Ubah laporan live
  * - Hanya host (miliknya)
  */
-router.put('/:id_laporan', authenticate, authorize('host'), asyncHandler(async (req, res) => {
+router.put('/:id_laporan', authenticate, authorize('host','leader','admin_operasional'), asyncHandler(async (req, res) => {
   const id = parseInt(req.params.id_laporan);
   if (isNaN(id)) {
     throw HttpError.badRequest('ID tidak valid');
@@ -162,12 +181,21 @@ router.put('/:id_laporan', authenticate, authorize('host'), asyncHandler(async (
     produk_terjual: valid.data.produk_terjual,
     total_penjualan: valid.data.total_penjualan,
     id_user: req.user.id_user,
+    role: req.user.role,
+    ...valid.data,
   });
 
   res.json({
     data: result,
     message: 'Laporan live berhasil diperbarui',
   });
+}));
+
+router.delete('/:id_laporan', authenticate, authorize('host','leader','admin_operasional'), asyncHandler(async (req,res) => {
+  const id = Number(req.params.id_laporan);
+  if (!Number.isInteger(id) || id < 1) throw HttpError.badRequest('ID tidak valid');
+  await hapusLaporan({ id_laporan:id, id_user:req.user.id_user, role:req.user.role });
+  res.json({ data:{ id_laporan:id }, message:'Laporan live berhasil dihapus' });
 }));
 
 export default router;
